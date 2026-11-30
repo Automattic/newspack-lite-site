@@ -11,14 +11,14 @@ defined( 'ABSPATH' ) || exit;
 
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Required from archive.php, so these variables are local to the method that includes it.
 
-if ( empty( $query ) || empty( $query->posts ) ) {
+if ( empty( $lite_posts ) ) {
 	return;
 }
 
 $sticky_post_ids        = (array) get_option( 'sticky_posts', [] );
 $external_links_new_tab = Lite_Site::get_external_links_new_tab();
 
-foreach ( $query->posts as $current_post ) :
+foreach ( $lite_posts as $current_post ) :
 
 	$is_sticky   = in_array( $current_post->ID, $sticky_post_ids, true );
 	$title_tag   = $is_sticky ? 'h3' : 'span';
