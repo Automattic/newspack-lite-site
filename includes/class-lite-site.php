@@ -1376,16 +1376,59 @@ class Lite_Site {
 			return null;
 		}
 
+		return self::passes_term_filters( $post ) ? $post : null;
+	}
+
+	/**
+	 * Get the password-protected post a lite path belongs to.
+	 *
+	 * Only for the notice that stands in for a protected post's page. The
+	 * post it returns must never have its content rendered: a lite page is
+	 * cached and served to every reader, so there is nothing to check a
+	 * password against, which is why resolve_post() refuses these outright.
+	 *
+	 * A post the filters leave out is not returned, so an excluded post is
+	 * still absent rather than announced.
+	 *
+	 * @param string $path Lite path.
+	 * @return \WP_Post|null The protected post, or null when the path is not one.
+	 */
+	public static function get_protected_post( $path ) {
+		if ( empty( $path ) || ! is_string( $path ) ) {
+			return null;
+		}
+
+		$post_id = self::lookup_post_id( $path );
+		$post    = $post_id ? get_post( $post_id ) : null;
+
+		if ( ! $post || 'publish' !== $post->post_status || '' === $post->post_password ) {
+			return null;
+		}
+
+		if ( ! in_array( $post->post_type, self::get_supported_post_types(), true ) ) {
+			return null;
+		}
+
+		return self::passes_term_filters( $post ) ? $post : null;
+	}
+
+	/**
+	 * Check a post against the Lite Site's category and tag filters.
+	 *
+	 * @param \WP_Post $post The post.
+	 * @return bool Whether the post is within the filters.
+	 */
+	private static function passes_term_filters( $post ) {
 		if ( is_object_in_taxonomy( $post->post_type, 'category' ) ) {
 			$post_categories     = wp_get_post_categories( $post->ID );
 			$included_categories = self::get_categories();
 
 			if ( ! empty( $included_categories ) && ! array_intersect( $included_categories, $post_categories ) ) {
-				return null;
+				return false;
 			}
 			$excluded_categories = self::get_excluded_categories();
 			if ( ! empty( $excluded_categories ) && array_intersect( $excluded_categories, $post_categories ) ) {
-				return null;
+				return false;
 			}
 		}
 
@@ -1394,15 +1437,15 @@ class Lite_Site {
 			$included_tags = self::get_tags();
 
 			if ( ! empty( $included_tags ) && ! array_intersect( $included_tags, $post_tag_ids ) ) {
-				return null;
+				return false;
 			}
 			$excluded_tags = self::get_excluded_tags();
 			if ( ! empty( $excluded_tags ) && array_intersect( $excluded_tags, $post_tag_ids ) ) {
-				return null;
+				return false;
 			}
 		}
 
-		return $post;
+		return true;
 	}
 
 	/**
