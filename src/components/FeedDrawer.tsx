@@ -183,6 +183,16 @@ export const FeedDrawer = ( { isOpen, feed, isSaving, error, onClose, onAdd, onU
 				</div>
 			</Drawer.Content>
 			<Drawer.Footer>
+				{ isEdit && feed && 'active' === feed.status && (
+					<Drawer.Action
+						variant="secondary"
+						isBusy={ isImporting }
+						disabled={ isSaving || isImporting }
+						onClick={ () => onImport( feed.id ) }
+					>
+						{ __( 'Import Now', 'newspack-lite-site' ) }
+					</Drawer.Action>
+				) }
 				<Drawer.Action variant="secondary" disabled={ isSaving } closes>
 					{ __( 'Cancel', 'newspack-lite-site' ) }
 				</Drawer.Action>
