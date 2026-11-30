@@ -78,6 +78,7 @@ class Lite_Site_Settings {
 		add_filter( 'admin_body_class', [ __CLASS__, 'admin_header_body_class' ] );
 		add_action( 'current_screen', [ __CLASS__, 'maybe_redirect_legacy_entries_list' ] );
 		add_filter( 'submenu_file', [ __CLASS__, 'filter_entries_submenu_file' ] );
+		add_filter( 'rest_endpoints', [ __CLASS__, 'add_settings_validation' ] );
 		add_action( 'updated_option', [ __CLASS__, 'handle_updated_option' ], 10, 3 );
 		add_action( 'added_option', [ __CLASS__, 'handle_added_option' ], 10, 2 );
 	}
@@ -194,6 +195,57 @@ class Lite_Site_Settings {
 				],
 			]
 		);
+	}
+
+	/**
+	 * Put this plugin's own validation on the settings route.
+	 *
+	 * The settings controller replaces whatever `arg_options` a setting
+	 * registers with its own sanitize callback, so a validate callback given
+	 * at registration never runs. Adding it to the route once it is built is
+	 * the seam that does.
+	 *
+	 * @param array $endpoints Registered REST routes.
+	 * @return array The routes, with this plugin's validation added.
+	 */
+	public static function add_settings_validation( $endpoints ) {
+		foreach ( $endpoints['/wp/v2/settings'] ?? [] as $index => $handler ) {
+			if ( isset( $handler['args'][ self::OPTION_NAME ] ) ) {
+				$endpoints['/wp/v2/settings'][ $index ]['args'][ self::OPTION_NAME ]['validate_callback'] = [ __CLASS__, 'validate_settings' ];
+			}
+		}
+
+		return $endpoints;
+	}
+
+	/**
+	 * Validate the settings a REST request is saving.
+	 *
+	 * The schema alone rejects an out-of-range Posts per Page with a message
+	 * built from the raw property name, which the admin screens show to the
+	 * publisher word for word. This answers that one case in the field's own
+	 * words and leaves every other property to the schema.
+	 *
+	 * @param mixed            $value   The value being saved.
+	 * @param \WP_REST_Request $request The request.
+	 * @param string           $param   The parameter name.
+	 * @return true|\WP_Error True when the value is allowed, WP_Error when it is not.
+	 */
+	public static function validate_settings( $value, $request, $param ) {
+		$per_page = is_array( $value ) ? ( $value['posts_per_page'] ?? null ) : null;
+
+		if ( is_numeric( $per_page ) && (int) $per_page == $per_page && ( 1 > (int) $per_page || 100 < (int) $per_page ) ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- A whole number sent as a string is still a whole number here; the schema answers anything that is not.
+			return new \WP_Error(
+				'rest_invalid_param',
+				__( 'Enter a number from 1 to 100.', 'newspack-lite-site' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		$registered = get_registered_settings();
+		$schema     = $registered[ self::OPTION_NAME ]['show_in_rest']['schema'] ?? null;
+
+		return $schema ? rest_validate_value_from_schema( $value, $schema, $param ) : true;
 	}
 
 	/**

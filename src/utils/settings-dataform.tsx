@@ -165,7 +165,7 @@ export const SETTINGS_FIELDS: Field< SiteSettings >[] = [
 		label: __( 'Posts per Page', 'newspack-lite-site' ),
 		type: 'integer',
 		description: __(
-			'How many posts each page of the Lite Site homepage lists. Readers use the page links at the bottom to see older posts.',
+			'How many posts each page of the Lite Site homepage lists. Readers use the page links at the bottom to see older posts. Set a number from 1 to 100.',
 			'newspack-lite-site'
 		),
 	},
