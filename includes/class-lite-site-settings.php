@@ -25,6 +25,11 @@ class Lite_Site_Settings {
 	const WAS_ENABLED_OPTION_NAME = 'newspack_lite_site_was_enabled';
 
 	/**
+	 * The option that holds the generation the lite page cache keys are built from.
+	 */
+	const PAGE_CACHE_GENERATION_OPTION_NAME = 'newspack_lite_site_page_cache_generation';
+
+	/**
 	 * Slug of the RSS admin page, which holds the Entries and Feeds tabs.
 	 */
 	const RSS_PAGE_SLUG = 'newspack-lite-site-rss';
@@ -766,7 +771,7 @@ class Lite_Site_Settings {
 
 	/**
 	 * Schedule a rewrite rule flush when the lite site is enabled/disabled or the URL base (Lite Site Suffix) changes,
-	 * and record that Lite Site has been turned on.
+	 * record that Lite Site has been turned on, and drop the cached lite pages.
 	 *
 	 * @param string $option    Option name.
 	 * @param mixed  $old_value Previous option value.
@@ -781,6 +786,11 @@ class Lite_Site_Settings {
 			Lite_Site::remember_enabled();
 		}
 
+		// Any setting can change what a lite page renders, and this fires only
+		// when the stored settings differ, so every save that changes them
+		// drops the pages cached under the settings it replaced.
+		Lite_Site::rotate_page_cache_generation();
+
 		$url_base_changed = ( $old_value['url_base'] ?? '' ) !== ( $new_value['url_base'] ?? '' );
 		$enabled_changed  = ! empty( $old_value['enabled'] ) !== ! empty( $new_value['enabled'] );
 
@@ -791,7 +801,8 @@ class Lite_Site_Settings {
 
 	/**
 	 * Schedule a rewrite rule flush when the option is created for the first time,
-	 * and record that Lite Site has been turned on if it is created on.
+	 * record that Lite Site has been turned on if it is created on, and drop
+	 * the cached lite pages.
 	 *
 	 * Covers the first-save case where update_option() falls back to add_option()
 	 * and updated_option does not fire.
@@ -806,6 +817,7 @@ class Lite_Site_Settings {
 		if ( ! empty( $value['enabled'] ) ) {
 			Lite_Site::remember_enabled();
 		}
+		Lite_Site::rotate_page_cache_generation();
 		set_transient( 'nls_flush_rewrite_rules', true );
 	}
 

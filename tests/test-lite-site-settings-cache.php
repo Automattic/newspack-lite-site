@@ -21,6 +21,13 @@ class Test_Lite_Site_Settings_Cache extends Lite_Site_TestCase {
 	private $request_globals;
 
 	/**
+	 * The story's post ID.
+	 *
+	 * @var int
+	 */
+	private $post_id;
+
+	/**
 	 * A published story requested at its lite URL by a plain GET request,
 	 * with Lite Site on and a footer of its own, so a render shows which
 	 * settings it was made under.
@@ -42,7 +49,7 @@ class Test_Lite_Site_Settings_Cache extends Lite_Site_TestCase {
 		$_REQUEST                  = [];
 		$_COOKIE                   = []; // phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE
 
-		self::factory()->post->create(
+		$this->post_id = self::factory()->post->create(
 			[
 				'post_status'  => 'publish',
 				'post_name'    => 'a-story',
@@ -70,16 +77,20 @@ class Test_Lite_Site_Settings_Cache extends Lite_Site_TestCase {
 	/**
 	 * Settings with Lite Site on and a footer, as sanitize_settings() stores them.
 	 *
-	 * @param string $footer The footer text.
+	 * @param string $footer    The footer text.
+	 * @param array  $overrides Settings to change before they are sanitized.
 	 * @return array Settings to store.
 	 */
-	private function settings( string $footer ): array {
+	private function settings( string $footer, array $overrides = [] ): array {
 		return Lite_Site_Settings::sanitize_settings(
-			[
-				'enabled'     => true,
-				'url_base'    => 'lite',
-				'footer_html' => '<p>' . $footer . '</p>',
-			]
+			array_merge(
+				[
+					'enabled'     => true,
+					'url_base'    => 'lite',
+					'footer_html' => '<p>' . $footer . '</p>',
+				],
+				$overrides
+			)
 		);
 	}
 
@@ -168,17 +179,48 @@ class Test_Lite_Site_Settings_Cache extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * Settings stored with their keys in another order than the plugin writes
-	 * them keep the cached pages, so a reordered option is not read as a change.
+	 * Settings put back to a value they held before do not bring back the
+	 * pages cached under them.
+	 *
+	 * A page cached at a lite path is cleared at the key in use when the post
+	 * is saved. Were an earlier value of the settings to bring back the keys
+	 * used under it, the page cached there would be served again, and an
+	 * article withdrawn in between would be public once more: turn Lite Site
+	 * off, move the article to drafts, turn Lite Site back on.
 	 */
-	public function test_reordered_settings_keep_the_cached_page() {
+	public function test_restoring_settings_does_not_republish_a_withdrawn_article() {
+		$this->fill_page_cache();
+		$this->assertStringContainsString( 'Story copy.', (string) $this->cached_page(), 'The published article is cached.' );
+
+		self::set_settings( $this->settings( 'Old footer.', [ 'enabled' => false ] ) );
+		wp_update_post(
+			[
+				'ID'          => $this->post_id,
+				'post_status' => 'draft',
+			]
+		);
+		self::set_settings( $this->settings( 'Old footer.' ) );
+
+		$this->assertFalse( $this->cached_page(), 'The withdrawn article is not cached at its lite path.' );
+	}
+
+	/**
+	 * Settings put back to a value they held before do not bring back the
+	 * copy an article carried before it was corrected.
+	 */
+	public function test_restoring_settings_does_not_bring_back_corrected_copy() {
 		$this->fill_page_cache();
 
-		$reordered = $this->settings( 'Old footer.' );
-		$reordered = array_reverse( $reordered, true );
-		self::set_settings( $reordered );
+		self::set_settings( $this->settings( 'Old footer.', [ 'enabled' => false ] ) );
+		wp_update_post(
+			[
+				'ID'           => $this->post_id,
+				'post_content' => '<!-- wp:paragraph --><p>Corrected copy.</p><!-- /wp:paragraph -->',
+			]
+		);
+		self::set_settings( $this->settings( 'Old footer.' ) );
 
-		$this->assertStringContainsString( 'Old footer.', (string) $this->cached_page(), 'The cached page is still served.' );
+		$this->assertFalse( $this->cached_page(), 'The page cached before the correction is not served.' );
 	}
 
 	/**
