@@ -59,16 +59,75 @@ class Test_Lite_Site_Internal_Links extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * Whatever the link pointed at within the page is kept.
+	 * A query string rides along, since the lite page may read it.
 	 */
-	public function test_a_fragment_and_query_survive() {
+	public function test_a_query_string_survives() {
 		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
 
-		$content = $this->link_to( get_permalink( $post_id ) . '?utm_source=lite#section-two' );
+		$content = $this->link_to( get_permalink( $post_id ) . '?utm_source=lite' );
 
 		$this->assertStringContainsString( 'utm_source=lite', $content, 'The query should survive.' );
-		$this->assertStringContainsString( '#section-two', $content, 'The fragment should survive.' );
+		$this->assertStringContainsString( esc_url( Lite_Site::get_lite_page_url( get_post( $post_id ) ) ), $content, 'The link should still move.' );
 	}
+
+	/**
+	 * A link into part of a page is left alone, because a lite page keeps no
+	 * anchor targets: moving it would land the reader at the top instead of
+	 * the place the link named.
+	 */
+	public function test_a_link_with_a_fragment_is_left_alone() {
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		$href    = get_permalink( $post_id ) . '#section-two';
+
+		$content = $this->link_to( $href );
+
+		$this->assertStringContainsString( 'href="' . esc_url( $href ) . '"', $content, 'A link to part of a page should not move.' );
+	}
+
+	/**
+	 * Another port on the same host can serve something else, so a link
+	 * naming one is left alone.
+	 */
+	public function test_a_link_on_another_port_is_left_alone() {
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish' ] );
+		$href    = str_replace( '://', '://', preg_replace( '#^(https?://[^/]+)#', '$1:8443', get_permalink( $post_id ) ) );
+
+		$content = $this->link_to( $href );
+
+		$this->assertStringNotContainsString( '/lite/', $content, 'A link on another port should not move.' );
+	}
+
+	/**
+	 * An address that is not the web is never a post.
+	 */
+	public function test_a_link_that_is_not_http_is_left_alone() {
+		$content = Lite_Site::clean_content( '<p><a href="mailto:newsroom@example.org">Email us</a></p>' );
+
+		$this->assertStringContainsString( 'href="mailto:newsroom@example.org"', $content, 'A mailto link should not move.' );
+	}
+
+	/**
+	 * On an installation in a subdirectory, a path outside that directory
+	 * belongs to something else on the host, and the boundary is a slash:
+	 * `/newsletter` is not inside `/news`.
+	 */
+	public function test_a_path_outside_a_subdirectory_install_is_left_alone() {
+		$home = static function () {
+			return 'http://example.org/news';
+		};
+		add_filter( 'home_url', $home, 99 );
+
+		$outside  = self::invoke_private( Lite_Site::class, 'strip_home_path', [ '/story/' ] );
+		$lookalike = self::invoke_private( Lite_Site::class, 'strip_home_path', [ '/newsletter/signup/' ] );
+		$inside   = self::invoke_private( Lite_Site::class, 'strip_home_path', [ '/news/story/' ] );
+
+		remove_filter( 'home_url', $home, 99 );
+
+		$this->assertNull( $outside, 'A path outside the install should be refused.' );
+		$this->assertNull( $lookalike, 'A directory that merely starts the same should be refused.' );
+		$this->assertSame( '/story/', $inside, 'A path inside the install should be made relative to it.' );
+	}
+
 
 	/**
 	 * A link to another site is untouched.

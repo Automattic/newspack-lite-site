@@ -1528,6 +1528,50 @@ class Lite_Site {
 	}
 
 	/**
+	 * The port this site is served from.
+	 *
+	 * @return int The port in the home address, or the default for its scheme.
+	 */
+	private static function get_home_port(): int {
+		$home = wp_parse_url( home_url( '/' ) );
+
+		if ( ! empty( $home['port'] ) ) {
+			return (int) $home['port'];
+		}
+
+		return 'https' === ( $home['scheme'] ?? '' ) ? 443 : 80;
+	}
+
+	/**
+	 * Take this site's own directory off a path, when the path is inside it.
+	 *
+	 * On an installation in a subdirectory, a path outside that directory
+	 * belongs to something else on the same host, so it has no lite page and
+	 * is not this plugin's to move. The boundary matters: `/newsletter` is
+	 * not inside `/news`.
+	 *
+	 * @param string $path A path from a link on this host.
+	 * @return string|null The path relative to this site, or null when it is outside.
+	 */
+	private static function strip_home_path( string $path ) {
+		$home_path = untrailingslashit( (string) ( wp_parse_url( home_url( '/' ), PHP_URL_PATH ) ?? '' ) );
+
+		if ( '' === $home_path ) {
+			return $path;
+		}
+
+		if ( $path === $home_path ) {
+			return '/';
+		}
+
+		if ( 0 === strpos( $path, $home_path . '/' ) ) {
+			return substr( $path, strlen( $home_path ) );
+		}
+
+		return null;
+	}
+
+	/**
 	 * Point a lite page's internal links at lite pages.
 	 *
 	 * A reader is on a lite page because the full site is more than their
@@ -1588,11 +1632,32 @@ class Lite_Site {
 			return null;
 		}
 
-		$home_path = (string) ( wp_parse_url( home_url(), PHP_URL_PATH ) ?? '' );
-		$path      = $parts['path'];
+		// A link into part of a page is left alone. Lite pages keep no anchor
+		// targets, since wp_kses() drops the ids that headings and anchors
+		// carry, so moving one would land the reader at the top of the lite
+		// article instead of the place the link named.
+		if ( ! empty( $parts['fragment'] ) ) {
+			return null;
+		}
 
-		if ( '' !== $home_path && 0 === strpos( $path, $home_path ) ) {
-			$path = substr( $path, strlen( $home_path ) );
+		// Anything that is not a web address is not a post, and a scheme like
+		// mailto or ftp can carry a path that would otherwise be looked up.
+		$scheme = strtolower( (string) ( $parts['scheme'] ?? '' ) );
+
+		if ( '' !== $scheme && ! in_array( $scheme, [ 'http', 'https' ], true ) ) {
+			return null;
+		}
+
+		// Matching the host is not enough: another port on the same host can
+		// serve something else entirely.
+		if ( ! empty( $parts['port'] ) && (int) $parts['port'] !== self::get_home_port() ) {
+			return null;
+		}
+
+		$path = self::strip_home_path( $parts['path'] );
+
+		if ( null === $path ) {
+			return null;
 		}
 
 		$post = self::resolve_post( trim( $path, '/' ) );
@@ -1605,12 +1670,9 @@ class Lite_Site {
 
 		$url = self::get_lite_page_url( $post );
 
-		// Keep whatever the link pointed at within the page.
+		// A query string can carry meaning the lite page reads, so it rides along.
 		if ( ! empty( $parts['query'] ) ) {
 			$url .= '?' . $parts['query'];
-		}
-		if ( ! empty( $parts['fragment'] ) ) {
-			$url .= '#' . $parts['fragment'];
 		}
 
 		return $url;
