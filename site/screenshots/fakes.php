@@ -3,7 +3,7 @@
  * Plugin Name: Lite Site screenshot fakes
  * Description: Stands in for the services the docs screenshots show, on a site set aside for screenshots. The seed installs and removes this file.
  *
- * Answers the scheduled runs and Retry Now of the demo RSS feeds, which point
+ * Answers the scheduled runs and Import Now of the demo RSS feeds, which point
  * at made-up hosts, with the result each feed is meant to show. Serves the
  * fonts of Lite Site and the theme from this folder in place of the font
  * provider's stylesheets.

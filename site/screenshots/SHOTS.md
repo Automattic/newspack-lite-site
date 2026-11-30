@@ -48,7 +48,7 @@ wp eval-file wp-content/plugins/newspack-lite-site/site/screenshots/seed.php
 - `guides/appearance-3.webp`: Settings > Appearance: Advanced, with the Custom CSS field spotlighted.<br>`npm run shot -- guides/appearance-3 --url 'wp-admin/admin.php?page=newspack-lite-site#/appearance' --scroll 'h2:has-text("Advanced")' --spotlight '.dataforms-layouts-regular__field:has-text("Custom CSS")'`
 - `guides/rss-feeds-1.webp`: RSS > Feeds: the Error status of the Kettle Watershed Institute feed spotlighted.<br>`npm run shot -- guides/rss-feeds-1 --url 'wp-admin/admin.php?page=newspack-lite-site-rss#/feeds' --spotlight 'tr:has-text("kettlewatershed.example") .newspack-status-badge'`
 - `guides/rss-feeds-2.webp`: RSS > Feeds: the tooltip on the Error status, with the error message.<br>`npm run shot -- guides/rss-feeds-2 --url 'wp-admin/admin.php?page=newspack-lite-site-rss#/feeds' --hover 'tr:has-text("kettlewatershed.example") .newspack-status-badge > *'`
-- `guides/rss-feeds-3.webp`: The Edit RSS Feed drawer for the failing feed, with the error and Retry Now spotlighted.<br>`npm run shot -- guides/rss-feeds-3 --url 'wp-admin/admin.php?page=newspack-lite-site-rss#/feeds' --click 'tr:has-text("kettlewatershed.example") button:has-text("Edit")' --spotlight '.newspack-drawer .components-notice'`
+- `guides/rss-feeds-3.webp`: The Edit RSS Feed drawer for the failing feed, with the error spotlighted.<br>`npm run shot -- guides/rss-feeds-3 --url 'wp-admin/admin.php?page=newspack-lite-site-rss#/feeds' --click 'tr:has-text("kettlewatershed.example") button:has-text("Edit")' --spotlight '.newspack-drawer .components-notice'`
 - `guides/rss-feeds-4.webp`: The Edit RSS Feed drawer for the county alerts feed, with Status spotlighted.<br>`npm run shot -- guides/rss-feeds-4 --url 'wp-admin/admin.php?page=newspack-lite-site-rss#/feeds' --click 'tr:has-text("hallowaycounty.example") button:has-text("Edit")' --spotlight '.newspack-drawer .dataforms-layouts-regular__field:has(.components-toggle-group-control)'`
 - `guides/rss-feeds-5.webp`: The Delete RSS Feed confirmation for the Riverbend Transit feed.<br>`npm run shot -- guides/rss-feeds-5 --url 'wp-admin/admin.php?page=newspack-lite-site-rss#/feeds' --click 'tr:has-text("riverbendtransit.example") button:has-text("Delete")'`
 - `guides/rss-entries-1.webp`: RSS > Entries: the newest entry spotlighted, with its feed under the title.<br>`npm run shot -- guides/rss-entries-1 --url 'wp-admin/admin.php?page=newspack-lite-site-rss#/entries' --spotlight 'tr:has-text("Kettle River flood warning remains in effect")'`
@@ -73,13 +73,13 @@ wp eval-file wp-content/plugins/newspack-lite-site/site/screenshots/seed.php
 
 ## A feed that recovers
 
-On the full demo, let Retry Now work for the failing feed first. Rerun the seed afterward to bring its error back.
+On the full demo, let Import Now work for the failing feed first. Rerun the seed afterward to bring its error back.
 
 ```bash
 wp option update newspack_ls_screenshots_retry_works 1
 ```
 
-- `guides/rss-feeds-6.webp`: Retry Now on the failing feed after it recovers: the drawer has closed its error and the Up to date confirmation shows.<br>`npm run shot -- guides/rss-feeds-6 --url 'wp-admin/admin.php?page=newspack-lite-site-rss#/feeds' --click 'tr:has-text("kettlewatershed.example") button:has-text("Edit")' --click 'button:has-text("Retry Now")' --spotlight .newspack-lite-snackbar-container`
+- `guides/rss-feeds-6.webp`: Import Now on the failing feed after it recovers: the drawer has closed its error and the Up to date confirmation shows.<br>`npm run shot -- guides/rss-feeds-6 --url 'wp-admin/admin.php?page=newspack-lite-site-rss#/feeds' --click 'tr:has-text("kettlewatershed.example") button:has-text("Edit")' --click '.newspack-drawer button:has-text("Import Now")' --spotlight .newspack-lite-snackbar-container`
 
 ## WordPress.org assets
 

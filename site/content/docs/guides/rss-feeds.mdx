@@ -9,7 +9,7 @@ If you have not added a feed yet, see [Add an RSS feed](/docs/getting-started/ad
 
 ## What the Feeds tab shows
 
-Each feed is a row with its **RSS Feed** address, **Status**, **Frequency**, **Author**, **Last Run** and **Next Run**. **Last Run** says **Never** until the first import, then shows when it ran and the result, such as **3 imported** or **Up to date**. **Next Run** is always a time still to come: a feed you have just added or resumed runs one frequency from now. A feed can bring in up to 50 new items per run. An item is not imported again while its entry is still on the site, the trash included.
+Each feed is a row with its **RSS Feed** address, **Status**, **Frequency**, **Author**, **Last Run** and **Next Run**. **Last Run** says **Never** until the first import, then shows when it ran and the result, such as **3 imported** or **Up to date**. **Next Run** is set one frequency ahead whenever you add a feed, resume it, or change its frequency. It can still pass without an import if scheduled events are not running on the site, which [Troubleshooting](/docs/guides/troubleshooting/) covers. A feed can bring in up to 50 new items per run. An item is not imported again while its entry is still on the site, the trash included.
 
 The status is one of three:
 
@@ -50,7 +50,7 @@ Hover over **Error**. A tooltip gives the reason and says **Edit the feed for op
 
 Select **Edit** on the row. The **Edit RSS Feed** drawer opens with the error at the top.
 
-<Screenshot label="The Edit RSS Feed drawer for the failing feed, with the error and Retry Now picked out" src="/screenshots/guides/rss-feeds-3.webp" width={3024} height={1964} />
+<Screenshot label="The Edit RSS Feed drawer for the failing feed, with the error picked out" src="/screenshots/guides/rss-feeds-3.webp" width={3024} height={1964} />
 
 </Step>
 <Step>
@@ -64,9 +64,9 @@ Select **Open Feed URL** to open the feed in a new tab. If the page does not loa
 
 ### Try again
 
-Select **Retry Now**. The button is there for active feeds. If the import works, a message such as **Up to date** shows and the error is gone.
+Select **Import Now** at the bottom of the drawer. It is there for every active feed, whether or not the last run failed. If the import works, a message such as **Up to date** shows and the error is gone.
 
-<Screenshot label="Retry Now after the feed recovers: the error is gone and the Up to date message shows" src="/screenshots/guides/rss-feeds-6.webp" width={3024} height={1964} />
+<Screenshot label="Import Now after the feed recovers: the error is gone and the Up to date message shows" src="/screenshots/guides/rss-feeds-6.webp" width={3024} height={1964} />
 
 </Step>
 </Steps>

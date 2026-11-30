@@ -125,20 +125,12 @@ export const FeedDrawer = ( { isOpen, feed, isSaving, error, onClose, onAdd, onU
 
 	const canSave = ! isSaving && ! isImporting && isKnownAuthor( draft.author_id ) && ( isEdit ? isDirty : '' !== draft.feed_url.trim() );
 
+	// The notice doesn't carry an import action of its own. Import Now sits in
+	// the footer, where it is in the same place for every feed whether the last
+	// run failed or not, and two buttons under one name would be no clearer for
+	// being next to the error.
 	const errorActions: NoticeAction[] = feed
 		? [
-				...( 'active' === feed.status
-					? [
-							{
-								label: __( 'Retry Now', 'newspack-lite-site' ),
-								className: isImporting ? 'is-busy' : undefined,
-								disabled: isImporting,
-								onClick: () => {
-									onImport( feed.id );
-								},
-							},
-						]
-					: [] ),
 				{
 					label: (
 						<>
