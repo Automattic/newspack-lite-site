@@ -1528,6 +1528,95 @@ class Lite_Site {
 	}
 
 	/**
+	 * Point a lite page's internal links at lite pages.
+	 *
+	 * A reader is on a lite page because the full site is more than their
+	 * connection can take, so a link that leads back to it undoes the point:
+	 * on this plugin's own test content the same article is 21 KB here and
+	 * 121 KB there, before the full page fetches an image or a script.
+	 *
+	 * Only a link whose post actually has a lite page is moved. That takes
+	 * both of the checks the lite single page makes: resolve_post(), and the
+	 * supported post types, which resolve_post() does not look at. Everything
+	 * else is left exactly as the
+	 * publisher wrote it: a page, an archive, the homepage, a post type this
+	 * plugin does not serve, and a post the filters leave out. Sending a
+	 * reader to a lite address that answers "Page not found" would be worse
+	 * than the heavy page they were going to get.
+	 *
+	 * A password-protected post is left pointing at the full site on purpose.
+	 * Its lite page can only say the post is protected, while the full site
+	 * can take the password.
+	 *
+	 * @param string $html HTML content to process.
+	 * @return string The content, with internal links pointing at lite pages.
+	 */
+	public static function link_internal_lite_pages( string $html ): string {
+		if ( ! class_exists( '\WP_HTML_Tag_Processor' ) ) {
+			return $html;
+		}
+
+		$processor = new \WP_HTML_Tag_Processor( $html );
+
+		while ( $processor->next_tag( 'a' ) ) {
+			$href = $processor->get_attribute( 'href' );
+
+			if ( ! is_string( $href ) || '' === $href || self::is_external_url( $href ) ) {
+				continue;
+			}
+
+			$lite_url = self::get_lite_url_for_href( $href );
+
+			if ( $lite_url ) {
+				$processor->set_attribute( 'href', $lite_url );
+			}
+		}
+
+		return $processor->get_updated_html();
+	}
+
+	/**
+	 * Get the lite address for a link on this site, when it has one.
+	 *
+	 * @param string $href The link's href, absolute or site-relative.
+	 * @return string|null The lite address, or null when the link has no lite page.
+	 */
+	private static function get_lite_url_for_href( string $href ) {
+		$parts = wp_parse_url( $href );
+
+		if ( false === $parts || empty( $parts['path'] ) ) {
+			return null;
+		}
+
+		$home_path = (string) ( wp_parse_url( home_url(), PHP_URL_PATH ) ?? '' );
+		$path      = $parts['path'];
+
+		if ( '' !== $home_path && 0 === strpos( $path, $home_path ) ) {
+			$path = substr( $path, strlen( $home_path ) );
+		}
+
+		$post = self::resolve_post( trim( $path, '/' ) );
+
+		// The single template takes the post type as well, so this has to too,
+		// or a link could be sent to an address that answers "Page not found".
+		if ( ! $post || ! in_array( $post->post_type, self::get_supported_post_types(), true ) ) {
+			return null;
+		}
+
+		$url = self::get_lite_page_url( $post );
+
+		// Keep whatever the link pointed at within the page.
+		if ( ! empty( $parts['query'] ) ) {
+			$url .= '?' . $parts['query'];
+		}
+		if ( ! empty( $parts['fragment'] ) ) {
+			$url .= '#' . $parts['fragment'];
+		}
+
+		return $url;
+	}
+
+	/**
 	 * Add external link attributes to all external <a> tags in an HTML string.
 	 *
 	 * Adds class, target, and rel attributes to any link whose href points to
@@ -1681,7 +1770,7 @@ class Lite_Site {
 		// Clean up any empty paragraphs.
 		$content = preg_replace( '/<p>\s*<\/p>/', '', $content );
 
-		return self::add_external_link_attrs( $content );
+		return self::add_external_link_attrs( self::link_internal_lite_pages( $content ) );
 	}
 
 	/**
