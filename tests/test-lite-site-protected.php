@@ -117,6 +117,23 @@ class Test_Lite_Site_Protected extends Lite_Site_TestCase {
 	}
 
 	/**
+	 * The publisher's own CSS reaches this page too, since it styles the
+	 * header and footer the notice shares with every other lite page.
+	 */
+	public function test_the_notice_carries_the_custom_css() {
+		self::set_settings( [ 'custom_css' => '.back { letter-spacing: 0.05em; }' ] );
+
+		$post_id        = $this->publish_protected();
+		$protected_post = get_post( $post_id );
+
+		ob_start();
+		require dirname( __DIR__ ) . '/templates/protected.php';
+		$html = ob_get_clean();
+
+		$this->assertStringContainsString( '.back { letter-spacing: 0.05em; }', $html, 'The custom CSS should be printed.' );
+	}
+
+	/**
 	 * The notice names the post and points at the full version, and carries
 	 * none of the content it is standing in for.
 	 */
