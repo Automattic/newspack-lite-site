@@ -1253,9 +1253,12 @@ class Lite_Site {
 	/**
 	 * Build the transient key that caches a lite single page.
 	 *
-	 * Keyed on the path alone, so cache-busting query strings can't mint
-	 * unbounded transients. A page can still read the query string, so a
-	 * request carrying one doesn't fill the cache; see can_fill_page_cache().
+	 * Keyed on the path and the current page cache generation, so a settings
+	 * save leaves every page cached before it unreachable; see
+	 * rotate_page_cache_generation(). Nothing else enters the key, so
+	 * cache-busting query strings can't mint unbounded transients. A page can
+	 * still read the query string, so a request carrying one doesn't fill the
+	 * cache; see can_fill_page_cache().
 	 * The path otherwise stays as WordPress routes it, so two paths that can
 	 * render different pages never share a key: it's cut only at the first
 	 * `?`, and only the letter case of its percent-encoding is normalized,
@@ -1267,7 +1270,40 @@ class Lite_Site {
 	 */
 	public static function get_page_cache_key( string $path ): string {
 		$path = self::lowercase_percent_escapes( explode( '?', $path, 2 )[0] );
-		return 'nls_page_' . md5( trim( $path, '/' ) );
+		return 'nls_page_' . md5( self::get_page_cache_generation() . '|' . trim( $path, '/' ) );
+	}
+
+	/**
+	 * The generation the lite page cache keys are built from.
+	 *
+	 * Read from the option on each call rather than kept for the request, so
+	 * a key built after a rotation uses the generation the rotation set.
+	 *
+	 * @return string The current generation, or an empty string before the first rotation.
+	 */
+	private static function get_page_cache_generation(): string {
+		return (string) get_option( Lite_Site_Settings::PAGE_CACHE_GENERATION_OPTION_NAME, '' );
+	}
+
+	/**
+	 * Drop every cached lite page, by moving the page cache keys to a
+	 * generation that has not been used before.
+	 *
+	 * The keys are built from the path, no index of them is kept, and a
+	 * persistent object cache offers no way to list transients, so a save has
+	 * nothing it could find and delete. Moving the generation leaves the pages
+	 * cached before it unreachable, to expire on their own.
+	 *
+	 * A fresh token, not a fingerprint of the settings: were the keys derived
+	 * from the settings, settings put back to a value they held before would
+	 * bring back the keys used under it, and the pages cached at them. Saving
+	 * a post clears the key in use at the time and no other, so a page brought
+	 * back that way could be one the post has moved on from, or one for an
+	 * article withdrawn in between. One generation is live at a time, so the
+	 * page cached at a path is the one clear_lite_path_caches() reaches.
+	 */
+	public static function rotate_page_cache_generation() {
+		update_option( Lite_Site_Settings::PAGE_CACHE_GENERATION_OPTION_NAME, wp_generate_password( 12, false ), true );
 	}
 
 	/**
