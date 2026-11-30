@@ -255,6 +255,10 @@ class Lite_Site {
 	 * Paging and ordering are left to the caller, so the sticky query and the
 	 * query for the rest of the listing filter on exactly the same rules.
 	 *
+	 * `suppress_filters` is set because `get_posts()` turns the `posts_*`
+	 * filters off by default and `WP_Query` leaves them on. Without it, a post
+	 * another plugin filters out of the listing comes back when it is sticky.
+	 *
 	 * @return array Query arguments, without paging.
 	 */
 	private static function get_archive_query_args(): array {
@@ -263,6 +267,7 @@ class Lite_Site {
 			'post_status'         => 'publish',
 			'has_password'        => false,
 			'ignore_sticky_posts' => true,
+			'suppress_filters'    => false,
 		];
 
 		$categories = self::get_categories();
