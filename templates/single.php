@@ -14,6 +14,15 @@ defined( 'ABSPATH' ) || exit;
 $current_post = Lite_Site::resolve_post( get_query_var( 'lite_path' ) );
 
 if ( ! $current_post || ! in_array( $current_post->post_type, Lite_Site::get_supported_post_types(), true ) ) {
+	// A protected post resolves to nothing, since its content can't be shown
+	// here. Saying so beats a page that reads as though the story is missing.
+	$protected_post = Lite_Site::get_protected_post( get_query_var( 'lite_path' ) );
+
+	if ( $protected_post ) {
+		require __DIR__ . '/protected.php';
+		return;
+	}
+
 	status_header( 404 );
 	exit( esc_html__( 'Page not found.', 'newspack-lite-site' ) );
 }
