@@ -1620,6 +1620,10 @@ class Lite_Site {
 			$content
 		);
 
+		// An embed the lite page could not resolve leaves its address as text
+		// in the wrapper. Make it a link, so it reaches somewhere.
+		$content = self::link_embed_urls( $content );
+
 		// Remove script and style tags along with their contents — wp_kses
 		// would strip the tags but leave raw CSS/JS behind as text.
 		$content = preg_replace( '/<script.*?>.*?<\/script>/is', '', $content );
@@ -1682,6 +1686,39 @@ class Lite_Site {
 		$content = preg_replace( '/<p>\s*<\/p>/', '', $content );
 
 		return self::add_external_link_attrs( $content );
+	}
+
+	/**
+	 * Turn the bare address an unresolved embed leaves behind into a link.
+	 *
+	 * A lite page renders an embed block without reaching the provider, so
+	 * the block falls back to printing its address inside the embed wrapper.
+	 * As text that address is no use to a reader: it names a destination the
+	 * page won't take them to. Wrapping it in an anchor costs nothing and
+	 * leaves the page honest, since the round's own rule is that an embed
+	 * degrades to a link or is dropped.
+	 *
+	 * Only a wrapper holding nothing but one address is touched. A resolved
+	 * embed holds an iframe, which wp_kses() drops, and that is the other
+	 * half of the same rule.
+	 *
+	 * @param string $content Post content.
+	 * @return string Content with embed addresses linked.
+	 */
+	private static function link_embed_urls( string $content ): string {
+		return (string) preg_replace_callback(
+			'#(<div\b[^>]*class="[^"]*\bwp-block-embed__wrapper\b[^"]*"[^>]*>)(\s*)(https?://[^\s<"]+)(\s*)(</div>)#i',
+			static function ( $matches ) {
+				$url = html_entity_decode( $matches[3], ENT_QUOTES, 'UTF-8' );
+
+				return $matches[1] . $matches[2] . sprintf(
+					'<a href="%s">%s</a>',
+					esc_url( $url ),
+					esc_html( $url )
+				) . $matches[4] . $matches[5];
+			},
+			$content
+		);
 	}
 
 	/**
