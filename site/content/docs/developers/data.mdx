@@ -83,10 +83,12 @@ Feeds are managed through the REST API in the `newspack-lite-site/v1` namespace,
 
 Lite Site keeps two short-lived copies so a busy site doesn't render the same page again and again.
 
-- **Article cache.** The finished HTML of an article is stored as a transient named `nls_page_` plus the MD5 hash of its path, for 15 minutes. It is stored only for ordinary requests to the site's own address, so a request with a query string or a login cookie doesn't fill it. The homepage is not stored.
+- **Article cache.** The finished HTML of an article is stored as a transient named `nls_page_` plus the MD5 hash of its path and the settings it was rendered under, for 15 minutes. It is stored only for ordinary requests to the site's own address, so a request with a query string or a login cookie doesn't fill it. The homepage is not stored.
 - **Address lookup cache.** The post an address belongs to is kept in the object cache, group `newspack_lite_site`, under a key that starts with `nls_post_`. A found post is kept for 3 hours. An address that finds nothing is kept for 5 minutes.
 
-Saving a post clears both for its Lite Site address, including the address it had before the save. Deleting a post clears them too. Changing a setting doesn't, so a new footer or color can take up to 15 minutes to show on an article that was recently opened.
+Saving a post clears both for its Lite Site address, including the address it had before the save. Deleting a post clears them too.
+
+Saving settings changes the settings part of every article key, so no article stored under the old settings is read again and the next reader gets one rendered under the new settings. Nothing is deleted: the articles stored under the old settings are left to expire, and a site without a persistent object cache clears them on WordPress's twice-daily transient cleanup. Address lookups don't depend on the settings, so a settings save keeps them.
 
 A second object cache group, `newspack-lite-site`, holds lookups for the admin screens, under keys that start with `entry_tags:` and `entry_feed_urls:`.
 

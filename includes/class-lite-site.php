@@ -1253,9 +1253,12 @@ class Lite_Site {
 	/**
 	 * Build the transient key that caches a lite single page.
 	 *
-	 * Keyed on the path alone, so cache-busting query strings can't mint
-	 * unbounded transients. A page can still read the query string, so a
-	 * request carrying one doesn't fill the cache; see can_fill_page_cache().
+	 * Keyed on the path and a fingerprint of the settings the page renders
+	 * under, so a settings save leaves every page cached under the old
+	 * settings unreachable; see get_settings_fingerprint(). Nothing else
+	 * enters the key, so cache-busting query strings can't mint unbounded
+	 * transients. A page can still read the query string, so a request
+	 * carrying one doesn't fill the cache; see can_fill_page_cache().
 	 * The path otherwise stays as WordPress routes it, so two paths that can
 	 * render different pages never share a key: it's cut only at the first
 	 * `?`, and only the letter case of its percent-encoding is normalized,
@@ -1267,7 +1270,34 @@ class Lite_Site {
 	 */
 	public static function get_page_cache_key( string $path ): string {
 		$path = self::lowercase_percent_escapes( explode( '?', $path, 2 )[0] );
-		return 'nls_page_' . md5( trim( $path, '/' ) );
+		return 'nls_page_' . md5( self::get_settings_fingerprint() . '|' . trim( $path, '/' ) );
+	}
+
+	/**
+	 * Build a fingerprint of the settings the lite pages render under.
+	 *
+	 * Folded into the page cache keys, so saving settings leaves every page
+	 * cached under the old settings unreachable and the next reader at a lite
+	 * path is served a page rendered under the new ones. The keys are built
+	 * from the path, no index of them is kept, and a persistent object cache
+	 * offers no way to list transients, so there is nothing a save could find
+	 * and delete. The pages it leaves behind are unreachable and expire on
+	 * their own.
+	 *
+	 * Taken from the option on each read rather than kept up to date by a
+	 * hook, so every writer of the option is covered, the REST save the admin
+	 * screens use among them.
+	 *
+	 * The top-level keys are sorted, so an option that holds the same settings
+	 * in a different order than sanitize_settings() writes them fingerprints
+	 * the same and keeps the pages cached under it.
+	 *
+	 * @return string The fingerprint.
+	 */
+	private static function get_settings_fingerprint(): string {
+		$settings = self::get_settings();
+		ksort( $settings );
+		return md5( (string) maybe_serialize( $settings ) );
 	}
 
 	/**
