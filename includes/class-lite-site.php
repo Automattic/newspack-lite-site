@@ -84,11 +84,46 @@ class Lite_Site {
 	];
 
 	/**
+	 * The wrapper an unresolved embed leaves, holding nothing but one address.
+	 */
+	private const EMBED_WRAPPER_PATTERN = '#(<div\\b[^>]*class="[^"]*\\bwp-block-embed__wrapper\\b[^"]*"[^>]*>)(\\s*)(https?://[^\\s<"]+)(\\s*)(</div>)#i';
+
+	/**
+	 * Opening sentinel of a stashed address. Q is not a hexadecimal digit, so
+	 * it cannot be confused with the body, and no callback in the content
+	 * chain rewrites a run of letters and digits.
+	 */
+	private const EMBED_TOKEN_OPEN = 'NEWSPACKLITEEMBEDQ';
+
+	/**
+	 * Closing sentinel of a stashed address.
+	 */
+	private const EMBED_TOKEN_CLOSE = 'QNEWSPACKLITEEMBED';
+
+	/**
+	 * Matches a stashed address and captures its body.
+	 *
+	 * Built from the sentinels above rather than spelling them a second time,
+	 * so the pattern cannot drift from what stash_embed_urls() writes. The
+	 * body is whole bytes only: a token this class wrote always matches, and
+	 * sentinel text it did not write never does, so such text is left alone
+	 * instead of being decoded or dropped.
+	 */
+	private const EMBED_TOKEN_PATTERN = '/' . self::EMBED_TOKEN_OPEN . '((?:[0-9a-f]{2})+)' . self::EMBED_TOKEN_CLOSE . '/';
+
+	/**
 	 * In-memory cache for the plugin settings option.
 	 *
 	 * @var array|null
 	 */
 	private static $settings = null;
+
+	/**
+	 * The block theme's global styles, read once per request because core rebuilds them on every call.
+	 *
+	 * @var array|null
+	 */
+	private static $theme_styles = null;
 
 	/**
 	 * Lite paths that posts being updated in this request were published at
@@ -118,6 +153,12 @@ class Lite_Site {
 		/** Add content filters to mimic 'the_content'. See 'wp-includes/default-filters.php' for reference. */
 		add_filter( 'newspack_lite_site_post_content', 'capital_P_dangit', 11 );
 		add_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'do_blocks' ], 9 );
+		// An unresolved embed's address is taken out of the chain's way at 9,
+		// registered after do_blocks so it reads rendered blocks, and again at
+		// 12 for a wrapper do_shortcode built at 11. It comes back as a link at
+		// 21, after the last callback below, so nothing between the two can
+		// rewrite the destination or the text the reader sees.
+		add_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'stash_embed_urls' ], 9 );
 		add_filter( 'newspack_lite_site_post_content', 'wptexturize' );
 		add_filter( 'newspack_lite_site_post_content', 'convert_smilies', 20 );
 		add_filter( 'newspack_lite_site_post_content', 'wpautop' );
@@ -126,6 +167,8 @@ class Lite_Site {
 		add_filter( 'newspack_lite_site_post_content', 'wp_filter_content_tags' );
 		add_filter( 'newspack_lite_site_post_content', 'wp_replace_insecure_home_url' );
 		add_filter( 'newspack_lite_site_post_content', 'do_shortcode', 11 );
+		add_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'stash_embed_urls' ], 12 );
+		add_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'link_stashed_embed_urls' ], 21 );
 	}
 
 	/**
@@ -303,6 +346,169 @@ class Lite_Site {
 		$settings = self::get_settings();
 		return ! empty( $settings['excluded_tags'] ) ? array_map( 'intval', $settings['excluded_tags'] ) : [];
 	}
+	/**
+	 * Get the query arguments every lite listing query shares.
+	 *
+	 * Paging and ordering are left to the caller, so the sticky query and the
+	 * query for the rest of the listing filter on exactly the same rules.
+	 *
+	 * `suppress_filters` is set because `get_posts()` turns the `posts_*`
+	 * filters off by default and `WP_Query` leaves them on. Without it, a post
+	 * another plugin filters out of the listing comes back when it is sticky.
+	 *
+	 * @return array Query arguments, without paging.
+	 */
+	private static function get_archive_query_args(): array {
+		$args = [
+			'post_type'           => [ 'post', Post_Type::POST_TYPE ],
+			'post_status'         => 'publish',
+			'has_password'        => false,
+			'ignore_sticky_posts' => true,
+			'suppress_filters'    => false,
+		];
+
+		$categories = self::get_categories();
+		if ( ! empty( $categories ) ) {
+			$args['category__in'] = $categories;
+		}
+		$tags = self::get_tags();
+		if ( ! empty( $tags ) ) {
+			$args['tag__in'] = $tags;
+		}
+		$excluded_categories = self::get_excluded_categories();
+		if ( ! empty( $excluded_categories ) ) {
+			$args['category__not_in'] = $excluded_categories;
+		}
+		$excluded_tags = self::get_excluded_tags();
+		if ( ! empty( $excluded_tags ) ) {
+			$args['tag__not_in'] = $excluded_tags;
+		}
+
+		return $args;
+	}
+
+	/**
+	 * Get the sticky posts that belong in the lite listing, newest first.
+	 *
+	 * The site's sticky posts are filtered on the listing's own rules, so a
+	 * sticky post in an excluded category is not sticky here: it is absent,
+	 * the same as any other excluded post.
+	 *
+	 * @return int[] Sticky post IDs, newest first.
+	 */
+	private static function get_archive_sticky_ids(): array {
+		$sticky = array_filter( array_map( 'intval', (array) get_option( 'sticky_posts', [] ) ) );
+
+		if ( empty( $sticky ) ) {
+			return [];
+		}
+
+		return array_map(
+			'intval',
+			get_posts(
+				array_merge(
+					self::get_archive_query_args(),
+					[
+						'post__in'       => $sticky,
+						'posts_per_page' => count( $sticky ),
+						'orderby'        => 'date',
+						'order'          => 'DESC',
+						'fields'         => 'ids',
+					]
+				)
+			)
+		);
+	}
+
+	/**
+	 * Get one page of the lite listing, sticky posts first.
+	 *
+	 * WP_Query's own sticky handling is built for a site's main query: it
+	 * pulls the sticky posts in ahead of the posts it was asked for, outside
+	 * the category and tag filters and outside the page window. On a lite
+	 * listing that shows a post the publisher excluded, and shows a sticky
+	 * post twice on the same page, so the order is built here instead.
+	 *
+	 * The sticky posts hold the front of the whole listing, which is where a
+	 * reader expects them in an emergency, and the rest of the listing
+	 * follows in date order. Every post appears once, and a page holds
+	 * exactly as many posts as the publisher asked for.
+	 *
+	 * @param int $page Page number, 1 for the first page.
+	 * @return array{posts: \WP_Post[], total_pages: int} The page's posts and the number of pages.
+	 */
+	public static function get_archive_page( int $page ): array {
+		// The reading setting this falls back to can hold zero or -1, which
+		// would turn the slice below into a negative length and the page
+		// count into a division by zero.
+		$per_page = max( 1, self::get_posts_per_page() );
+
+		// The page number comes from the URL, where the rewrite rule puts no
+		// ceiling on the digits. Past the page below, the offset stops being a
+		// whole number, and array_slice() refuses a float outright. Cap it at
+		// the last page whose offset still fits, so an absurd page answers
+		// empty the way any other page past the end does.
+		$page = min( max( 1, $page ), intdiv( PHP_INT_MAX, $per_page ) );
+
+		$base = self::get_archive_query_args();
+
+		$sticky_ids   = self::get_archive_sticky_ids();
+		$sticky_total = count( $sticky_ids );
+		$offset       = ( $page - 1 ) * $per_page;
+
+		// The slice of the sticky run this page shows. Past the sticky run
+		// this is empty and the page is filled from the rest of the listing.
+		$posts        = [];
+		$sticky_slice = array_slice( $sticky_ids, $offset, $per_page );
+
+		if ( ! empty( $sticky_slice ) ) {
+			$posts = get_posts(
+				array_merge(
+					$base,
+					[
+						'post__in'       => $sticky_slice,
+						'posts_per_page' => count( $sticky_slice ),
+						'orderby'        => 'post__in',
+					]
+				)
+			);
+		}
+
+		$wanted = $per_page - count( $posts );
+
+		if ( ! empty( $sticky_ids ) ) {
+			// The list holds the site's sticky posts, a handful at most, and it
+			// is what keeps a sticky post from showing up a second time further
+			// down the listing.
+			$base['post__not_in'] = $sticky_ids; // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- Bounded by the number of sticky posts, as explained above.
+		}
+
+		// A page filled by sticky posts alone still needs the count of what
+		// follows, so this query runs either way and its posts are dropped
+		// when the page has no room left for them.
+		$rest = new \WP_Query(
+			array_merge(
+				$base,
+				[
+					'posts_per_page' => max( 1, $wanted ),
+					'offset'         => max( 0, $offset - $sticky_total ),
+					'orderby'        => 'date',
+					'order'          => 'DESC',
+				]
+			)
+		);
+
+		if ( $wanted > 0 ) {
+			$posts = array_merge( $posts, $rest->posts );
+		}
+
+		$total = $sticky_total + (int) $rest->found_posts;
+
+		return [
+			'posts'       => $posts,
+			'total_pages' => max( 1, (int) ceil( $total / $per_page ) ),
+		];
+	}
 
 	/**
 	 * Get whether external links should open in a new tab.
@@ -364,11 +570,16 @@ class Lite_Site {
 	}
 
 	/**
-	 * Get the primary color (admin override takes priority, then theme default).
+	 * Get the primary color: on a block theme, the theme's link color; otherwise the
+	 * admin setting, then the theme default.
 	 *
 	 * @return string The primary color.
 	 */
 	public static function get_primary_color() {
+		if ( wp_is_block_theme() ) {
+			return self::get_theme_primary_color();
+		}
+
 		$settings = self::get_settings();
 		if ( ! empty( $settings['primary_color'] ) ) {
 			return $settings['primary_color'];
@@ -384,16 +595,8 @@ class Lite_Site {
 	 */
 	public static function get_theme_primary_color() {
 		if ( wp_is_block_theme() ) {
-			$settings = wp_get_global_settings();
-			$palettes = $settings['color']['palette'] ?? [];
-			$palette  = [];
-			foreach ( [ 'custom', 'theme', 'default' ] as $origin ) {
-				if ( ! empty( $palettes[ $origin ] ) ) {
-					$palette = $palettes[ $origin ];
-					break;
-				}
-			}
-			return $palette[0]['color'] ?? 'currentcolor';
+			$link_color = self::get_theme_style( [ 'elements', 'link', 'color', 'text' ] );
+			return '' !== $link_color ? $link_color : 'currentcolor';
 		}
 
 		if ( ! function_exists( 'newspack_get_primary_color' ) ) {
@@ -410,6 +613,104 @@ class Lite_Site {
 	}
 
 	/**
+	 * Get the page background color from the block theme's global styles.
+	 *
+	 * @return string CSS color, or an empty string when the theme sets none.
+	 */
+	public static function get_background_color(): string {
+		return self::get_theme_style( [ 'color', 'background' ] );
+	}
+
+	/**
+	 * Get the page text color from the block theme's global styles.
+	 *
+	 * @return string CSS color, or an empty string when the theme sets none.
+	 */
+	public static function get_text_color(): string {
+		return self::get_theme_style( [ 'color', 'text' ] );
+	}
+
+	/**
+	 * Get one value from the block theme's global styles, which include Site Editor changes.
+	 *
+	 * Lite pages load no theme CSS, so preset references are resolved to their values here.
+	 *
+	 * @param string[] $path Path inside the global styles, such as [ 'color', 'text' ].
+	 * @return string Value safe to print in a style element, or an empty string.
+	 */
+	private static function get_theme_style( array $path ): string {
+		if ( null === self::$theme_styles ) {
+			self::$theme_styles = wp_is_block_theme() ? (array) wp_get_global_styles() : [];
+		}
+
+		$value = _wp_array_get( self::$theme_styles, $path, '' );
+		if ( ! is_string( $value ) ) {
+			return '';
+		}
+
+		$value = self::get_css_value( self::resolve_preset( $value ) );
+
+		// Lite pages load no theme CSS, so a reference left unresolved would point at nothing.
+		return false === stripos( $value, 'var(' ) && false === stripos( $value, 'var:' ) ? $value : '';
+	}
+
+	/**
+	 * Resolve a color or font family preset reference to the preset's value.
+	 *
+	 * Accepts both forms theme.json uses: var:preset|color|base and
+	 * var(--wp--preset--color--base). Anything else is returned unchanged.
+	 *
+	 * @param string $value Raw style value.
+	 * @return string Resolved value.
+	 */
+	private static function resolve_preset( string $value ): string {
+		if ( ! preg_match( '/^var(?::preset\|([a-z-]+)\|([a-z0-9_-]+)|\(--wp--preset--([a-z-]+)--([a-z0-9_-]+)\))$/i', trim( $value ), $matches ) ) {
+			return $value;
+		}
+
+		$type    = '' !== $matches[1] ? $matches[1] : $matches[3];
+		$slug    = _wp_to_kebab_case( '' !== $matches[2] ? $matches[2] : $matches[4] );
+		$sources = [
+			'color'       => [ [ 'color', 'palette' ], 'color' ],
+			'font-family' => [ [ 'typography', 'fontFamilies' ], 'fontFamily' ],
+		];
+		if ( ! isset( $sources[ $type ] ) ) {
+			return $value;
+		}
+
+		[ $settings_path, $value_key ] = $sources[ $type ];
+		$presets                        = wp_get_global_settings( $settings_path );
+		foreach ( [ 'custom', 'theme', 'default' ] as $origin ) {
+			foreach ( (array) ( $presets[ $origin ] ?? [] ) as $preset ) {
+				if ( is_array( $preset ) && isset( $preset['slug'], $preset[ $value_key ] ) && _wp_to_kebab_case( $preset['slug'] ) === $slug ) {
+					return (string) $preset[ $value_key ];
+				}
+			}
+		}
+
+		return $value;
+	}
+
+	/**
+	 * Check a theme value before it is printed inside a style element.
+	 *
+	 * @param mixed $value Raw value.
+	 * @return string The value, 'currentcolor' for any casing of it, or an empty string when unusable.
+	 */
+	public static function get_css_value( $value ): string {
+		if ( ! is_string( $value ) ) {
+			return '';
+		}
+
+		$value = trim( $value );
+		if ( '' === $value || preg_match( '/[;{}<>]/', $value ) ) {
+			return '';
+		}
+
+		return 0 === strcasecmp( $value, 'currentcolor' ) ? 'currentcolor' : $value;
+	}
+
+	/**
 	 * Get the font import URL set in the lite site settings.
 	 *
 	 * @return string Font provider URL, or empty string if not set.
@@ -420,13 +721,19 @@ class Lite_Site {
 	}
 
 	/**
-	 * Print the font provider stylesheet, when one is set.
+	 * Print the fonts the settings choose: on a block theme, the font faces of the chosen
+	 * theme fonts; otherwise the font provider stylesheet, when one is set.
 	 *
 	 * Lite pages write their own <head> without wp_head(), so this prints
 	 * only this stylesheet: not the rest of what the site enqueues, and not
 	 * the wp_print_styles callbacks, which can echo markup of their own.
 	 */
 	public static function print_font_stylesheet() {
+		if ( wp_is_block_theme() ) {
+			self::print_theme_font_faces();
+			return;
+		}
+
 		$font_import_url = self::get_font_import_url();
 		if ( ! $font_import_url ) {
 			return;
@@ -435,6 +742,86 @@ class Lite_Site {
 		// No version: a ver argument would change the URL the font provider receives.
 		wp_enqueue_style( 'newspack-lite-site-fonts', $font_import_url, [], null ); // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.MissingVersion
 		wp_styles()->do_items( 'newspack-lite-site-fonts' );
+	}
+
+	/**
+	 * Print the font faces of the theme fonts chosen as Body Font and Heading Font, so only those families download.
+	 */
+	private static function print_theme_font_faces() {
+		$families = [];
+		foreach ( [ 'font_body', 'font_heading' ] as $setting ) {
+			$font = self::get_chosen_theme_font( $setting );
+			if ( null !== $font ) {
+				$families[ strtolower( $font['family'] ) ] = true;
+			}
+		}
+		if ( ! $families ) {
+			return;
+		}
+
+		$faces = array_filter(
+			\WP_Font_Face_Resolver::get_fonts_from_theme_json(),
+			static function ( $family_faces ) use ( $families ) {
+				return isset( $family_faces[0]['font-family'] ) && isset( $families[ strtolower( trim( $family_faces[0]['font-family'], " \t\"'" ) ) ] );
+			}
+		);
+		if ( $faces ) {
+			wp_print_font_faces( array_values( $faces ) );
+		}
+	}
+
+	/**
+	 * Get the font families a block theme registers, from theme.json and the Site Editor's font library.
+	 *
+	 * @return array[] Each with 'family', the first name in its stack, and 'stack', its CSS font-family value.
+	 */
+	public static function get_theme_fonts(): array {
+		if ( ! wp_is_block_theme() ) {
+			return [];
+		}
+
+		$generic_names = [ 'serif', 'sans-serif', 'monospace', 'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace', '-apple-system', 'blinkmacsystemfont' ];
+		$presets       = wp_get_global_settings( [ 'typography', 'fontFamilies' ] );
+		$fonts         = [];
+		foreach ( [ 'theme', 'custom' ] as $origin ) {
+			foreach ( (array) ( $presets[ $origin ] ?? [] ) as $preset ) {
+				if ( ! is_array( $preset ) || empty( $preset['fontFamily'] ) || ! is_string( $preset['fontFamily'] ) ) {
+					continue;
+				}
+				$family = trim( explode( ',', $preset['fontFamily'] )[0], " \t\"'" );
+				if ( '' === $family || isset( $fonts[ strtolower( $family ) ] ) || in_array( strtolower( $family ), $generic_names, true ) ) {
+					continue;
+				}
+				$fonts[ strtolower( $family ) ] = [
+					'family' => $family,
+					'stack'  => $preset['fontFamily'],
+				];
+			}
+		}
+
+		return array_values( $fonts );
+	}
+
+	/**
+	 * Get the theme font a font setting names, if it names one the theme registers.
+	 *
+	 * @param string $setting 'font_body' or 'font_heading'.
+	 * @return array|null The font, shaped as in get_theme_fonts(), or null.
+	 */
+	private static function get_chosen_theme_font( string $setting = 'font_body' ): ?array {
+		$settings = self::get_settings();
+		$name     = ! empty( $settings[ $setting ] ) ? (string) $settings[ $setting ] : '';
+		if ( '' === $name ) {
+			return null;
+		}
+
+		foreach ( self::get_theme_fonts() as $font ) {
+			if ( 0 === strcasecmp( $font['family'], $name ) ) {
+				return $font;
+			}
+		}
+
+		return null;
 	}
 
 	/**
@@ -479,12 +866,99 @@ class Lite_Site {
 	 * @return string CSS font-family value.
 	 */
 	public static function get_font_family(): string {
+		if ( wp_is_block_theme() ) {
+			$font   = self::get_chosen_theme_font();
+			$family = null !== $font ? self::build_font_family( $font['stack'] ) : '';
+
+			return '' !== $family ? $family : self::get_system_font_stack( self::get_theme_style( [ 'typography', 'fontFamily' ] ) );
+		}
+
 		$settings  = self::get_settings();
 		$font_body = ! empty( $settings['font_body'] ) ? $settings['font_body'] : '';
-
-		$family = self::build_font_family( (string) $font_body );
+		$family    = self::build_font_family( (string) $font_body );
 
 		return '' !== $family ? $family : 'system-ui, -apple-system, sans-serif';
+	}
+
+	/**
+	 * Get the font family for headings: a chosen Heading Font, or on a block theme the system
+	 * font of the same kind as the theme's heading font when it differs from the body.
+	 *
+	 * @return string CSS font-family value, or an empty string when headings follow the body text.
+	 */
+	public static function get_heading_font_family(): string {
+		$body_font    = self::get_chosen_theme_font();
+		$heading_font = self::get_chosen_theme_font( 'font_heading' );
+		if ( null !== $heading_font ) {
+			if ( null !== $body_font && $body_font['family'] === $heading_font['family'] ) {
+				return '';
+			}
+
+			return self::build_font_family( $heading_font['stack'] );
+		}
+
+		$theme_font = self::get_theme_style( [ 'elements', 'heading', 'typography', 'fontFamily' ] );
+		if ( '' === $theme_font ) {
+			$theme_font = self::get_theme_style( [ 'typography', 'fontFamily' ] );
+		}
+		if ( null === self::get_font_kind( $theme_font ) ) {
+			return '';
+		}
+
+		if ( null !== $body_font && 0 === strcasecmp( trim( explode( ',', $theme_font )[0], " \t\"'" ), $body_font['family'] ) ) {
+			return '';
+		}
+
+		$stack = self::get_system_font_stack( $theme_font );
+
+		return self::get_font_family() !== $stack ? $stack : '';
+	}
+
+	/**
+	 * Get the system font stack of the same kind as a theme font.
+	 *
+	 * Lite pages download no theme fonts, so a theme's web font is replaced by the
+	 * reader's own serif, sans-serif or monospace font, judged from the
+	 * generic family at the end of the theme's stack.
+	 *
+	 * @param string $theme_stack Theme font-family value.
+	 * @return string CSS font-family value, safe to print inside a style element.
+	 */
+	public static function get_system_font_stack( string $theme_stack ): string {
+		$stacks = [
+			'serif'     => 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+			'monospace' => 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+		];
+
+		$kind = self::get_font_kind( $theme_stack );
+
+		return null !== $kind && isset( $stacks[ $kind ] ) ? $stacks[ $kind ] : 'system-ui, -apple-system, sans-serif';
+	}
+
+	/**
+	 * Read the kind of font from the last generic family in a font stack.
+	 *
+	 * @param string $font_stack CSS font-family value.
+	 * @return string|null 'serif', 'sans-serif' or 'monospace', or null when the stack names none.
+	 */
+	private static function get_font_kind( string $font_stack ): ?string {
+		$kinds = [
+			'serif'        => 'serif',
+			'ui-serif'     => 'serif',
+			'monospace'    => 'monospace',
+			'ui-monospace' => 'monospace',
+			'sans-serif'   => 'sans-serif',
+			'system-ui'    => 'sans-serif',
+		];
+
+		foreach ( array_reverse( explode( ',', strtolower( $font_stack ) ) ) as $family ) {
+			$kind = $kinds[ trim( $family, " \t\"'" ) ] ?? null;
+			if ( null !== $kind ) {
+				return $kind;
+			}
+		}
+
+		return null;
 	}
 
 	/**
@@ -1130,9 +1604,12 @@ class Lite_Site {
 	/**
 	 * Build the transient key that caches a lite single page.
 	 *
-	 * Keyed on the path alone, so cache-busting query strings can't mint
-	 * unbounded transients. A page can still read the query string, so a
-	 * request carrying one doesn't fill the cache; see can_fill_page_cache().
+	 * Keyed on the path and the current page cache generation, so a settings
+	 * save leaves every page cached before it unreachable; see
+	 * rotate_page_cache_generation(). Nothing else enters the key, so
+	 * cache-busting query strings can't mint unbounded transients. A page can
+	 * still read the query string, so a request carrying one doesn't fill the
+	 * cache; see can_fill_page_cache().
 	 * The path otherwise stays as WordPress routes it, so two paths that can
 	 * render different pages never share a key: it's cut only at the first
 	 * `?`, and only the letter case of its percent-encoding is normalized,
@@ -1144,7 +1621,40 @@ class Lite_Site {
 	 */
 	public static function get_page_cache_key( string $path ): string {
 		$path = self::lowercase_percent_escapes( explode( '?', $path, 2 )[0] );
-		return 'nls_page_' . md5( trim( $path, '/' ) );
+		return 'nls_page_' . md5( self::get_page_cache_generation() . '|' . trim( $path, '/' ) );
+	}
+
+	/**
+	 * The generation the lite page cache keys are built from.
+	 *
+	 * Read from the option on each call rather than kept for the request, so
+	 * a key built after a rotation uses the generation the rotation set.
+	 *
+	 * @return string The current generation, or an empty string before the first rotation.
+	 */
+	private static function get_page_cache_generation(): string {
+		return (string) get_option( Lite_Site_Settings::PAGE_CACHE_GENERATION_OPTION_NAME, '' );
+	}
+
+	/**
+	 * Drop every cached lite page, by moving the page cache keys to a
+	 * generation that has not been used before.
+	 *
+	 * The keys are built from the path, no index of them is kept, and a
+	 * persistent object cache offers no way to list transients, so a save has
+	 * nothing it could find and delete. Moving the generation leaves the pages
+	 * cached before it unreachable, to expire on their own.
+	 *
+	 * A fresh token, not a fingerprint of the settings: were the keys derived
+	 * from the settings, settings put back to a value they held before would
+	 * bring back the keys used under it, and the pages cached at them. Saving
+	 * a post clears the key in use at the time and no other, so a page brought
+	 * back that way could be one the post has moved on from, or one for an
+	 * article withdrawn in between. One generation is live at a time, so the
+	 * page cached at a path is the one clear_lite_path_caches() reaches.
+	 */
+	public static function rotate_page_cache_generation() {
+		update_option( Lite_Site_Settings::PAGE_CACHE_GENERATION_OPTION_NAME, wp_generate_password( 12, false ), true );
 	}
 
 	/**
@@ -1253,16 +1763,59 @@ class Lite_Site {
 			return null;
 		}
 
+		return self::passes_term_filters( $post ) ? $post : null;
+	}
+
+	/**
+	 * Get the password-protected post a lite path belongs to.
+	 *
+	 * Only for the notice that stands in for a protected post's page. The
+	 * post it returns must never have its content rendered: a lite page is
+	 * cached and served to every reader, so there is nothing to check a
+	 * password against, which is why resolve_post() refuses these outright.
+	 *
+	 * A post the filters leave out is not returned, so an excluded post is
+	 * still absent rather than announced.
+	 *
+	 * @param string $path Lite path.
+	 * @return \WP_Post|null The protected post, or null when the path is not one.
+	 */
+	public static function get_protected_post( $path ) {
+		if ( empty( $path ) || ! is_string( $path ) ) {
+			return null;
+		}
+
+		$post_id = self::lookup_post_id( $path );
+		$post    = $post_id ? get_post( $post_id ) : null;
+
+		if ( ! $post || 'publish' !== $post->post_status || '' === $post->post_password ) {
+			return null;
+		}
+
+		if ( ! in_array( $post->post_type, self::get_supported_post_types(), true ) ) {
+			return null;
+		}
+
+		return self::passes_term_filters( $post ) ? $post : null;
+	}
+
+	/**
+	 * Check a post against the Lite Site's category and tag filters.
+	 *
+	 * @param \WP_Post $post The post.
+	 * @return bool Whether the post is within the filters.
+	 */
+	private static function passes_term_filters( $post ) {
 		if ( is_object_in_taxonomy( $post->post_type, 'category' ) ) {
 			$post_categories     = wp_get_post_categories( $post->ID );
 			$included_categories = self::get_categories();
 
 			if ( ! empty( $included_categories ) && ! array_intersect( $included_categories, $post_categories ) ) {
-				return null;
+				return false;
 			}
 			$excluded_categories = self::get_excluded_categories();
 			if ( ! empty( $excluded_categories ) && array_intersect( $excluded_categories, $post_categories ) ) {
-				return null;
+				return false;
 			}
 		}
 
@@ -1271,15 +1824,15 @@ class Lite_Site {
 			$included_tags = self::get_tags();
 
 			if ( ! empty( $included_tags ) && ! array_intersect( $included_tags, $post_tag_ids ) ) {
-				return null;
+				return false;
 			}
 			$excluded_tags = self::get_excluded_tags();
 			if ( ! empty( $excluded_tags ) && array_intersect( $excluded_tags, $post_tag_ids ) ) {
-				return null;
+				return false;
 			}
 		}
 
-		return $post;
+		return true;
 	}
 
 	/**
@@ -1405,6 +1958,157 @@ class Lite_Site {
 	}
 
 	/**
+	 * The port this site is served from.
+	 *
+	 * @return int The port in the home address, or the default for its scheme.
+	 */
+	private static function get_home_port(): int {
+		$home = wp_parse_url( home_url( '/' ) );
+
+		if ( ! empty( $home['port'] ) ) {
+			return (int) $home['port'];
+		}
+
+		return 'https' === ( $home['scheme'] ?? '' ) ? 443 : 80;
+	}
+
+	/**
+	 * Take this site's own directory off a path, when the path is inside it.
+	 *
+	 * On an installation in a subdirectory, a path outside that directory
+	 * belongs to something else on the same host, so it has no lite page and
+	 * is not this plugin's to move. The boundary matters: `/newsletter` is
+	 * not inside `/news`.
+	 *
+	 * @param string $path A path from a link on this host.
+	 * @return string|null The path relative to this site, or null when it is outside.
+	 */
+	private static function strip_home_path( string $path ) {
+		$home_path = untrailingslashit( (string) ( wp_parse_url( home_url( '/' ), PHP_URL_PATH ) ?? '' ) );
+
+		if ( '' === $home_path ) {
+			return $path;
+		}
+
+		if ( $path === $home_path ) {
+			return '/';
+		}
+
+		if ( 0 === strpos( $path, $home_path . '/' ) ) {
+			return substr( $path, strlen( $home_path ) );
+		}
+
+		return null;
+	}
+
+	/**
+	 * Point a lite page's internal links at lite pages.
+	 *
+	 * A reader is on a lite page because the full site is more than their
+	 * connection can take, so a link that leads back to it undoes the point:
+	 * on this plugin's own test content the same article is 21 KB here and
+	 * 121 KB there, before the full page fetches an image or a script.
+	 *
+	 * Only a link whose post actually has a lite page is moved. That takes
+	 * both of the checks the lite single page makes: resolve_post(), and the
+	 * supported post types, which resolve_post() does not look at. Everything
+	 * else is left exactly as the
+	 * publisher wrote it: a page, an archive, the homepage, a post type this
+	 * plugin does not serve, and a post the filters leave out. Sending a
+	 * reader to a lite address that answers "Page not found" would be worse
+	 * than the heavy page they were going to get.
+	 *
+	 * A password-protected post is left pointing at the full site on purpose.
+	 * Its lite page can only say the post is protected, while the full site
+	 * can take the password.
+	 *
+	 * @param string $html HTML content to process.
+	 * @return string The content, with internal links pointing at lite pages.
+	 */
+	public static function link_internal_lite_pages( string $html ): string {
+		if ( ! class_exists( '\WP_HTML_Tag_Processor' ) ) {
+			return $html;
+		}
+
+		$processor = new \WP_HTML_Tag_Processor( $html );
+
+		while ( $processor->next_tag( 'a' ) ) {
+			$href = $processor->get_attribute( 'href' );
+
+			if ( ! is_string( $href ) || '' === $href || self::is_external_url( $href ) ) {
+				continue;
+			}
+
+			$lite_url = self::get_lite_url_for_href( $href );
+
+			if ( $lite_url ) {
+				$processor->set_attribute( 'href', $lite_url );
+			}
+		}
+
+		return $processor->get_updated_html();
+	}
+
+	/**
+	 * Get the lite address for a link on this site, when it has one.
+	 *
+	 * @param string $href The link's href, absolute or site-relative.
+	 * @return string|null The lite address, or null when the link has no lite page.
+	 */
+	private static function get_lite_url_for_href( string $href ) {
+		$parts = wp_parse_url( $href );
+
+		if ( false === $parts || empty( $parts['path'] ) ) {
+			return null;
+		}
+
+		// A link into part of a page is left alone. Lite pages keep no anchor
+		// targets, since wp_kses() drops the ids that headings and anchors
+		// carry, so moving one would land the reader at the top of the lite
+		// article instead of the place the link named.
+		if ( ! empty( $parts['fragment'] ) ) {
+			return null;
+		}
+
+		// Anything that is not a web address is not a post, and a scheme like
+		// mailto or ftp can carry a path that would otherwise be looked up.
+		$scheme = strtolower( (string) ( $parts['scheme'] ?? '' ) );
+
+		if ( '' !== $scheme && ! in_array( $scheme, [ 'http', 'https' ], true ) ) {
+			return null;
+		}
+
+		// Matching the host is not enough: another port on the same host can
+		// serve something else entirely.
+		if ( ! empty( $parts['port'] ) && (int) $parts['port'] !== self::get_home_port() ) {
+			return null;
+		}
+
+		$path = self::strip_home_path( $parts['path'] );
+
+		if ( null === $path ) {
+			return null;
+		}
+
+		$post = self::resolve_post( trim( $path, '/' ) );
+
+		// The single template takes the post type as well, so this has to too,
+		// or a link could be sent to an address that answers "Page not found".
+		if ( ! $post || ! in_array( $post->post_type, self::get_supported_post_types(), true ) ) {
+			return null;
+		}
+
+		$url = self::get_lite_page_url( $post );
+
+		// A query string can carry meaning the lite page reads, so it rides along.
+		if ( ! empty( $parts['query'] ) ) {
+			$url .= '?' . $parts['query'];
+		}
+
+		return $url;
+	}
+
+	/**
 	 * Add external link attributes to all external <a> tags in an HTML string.
 	 *
 	 * Adds class, target, and rel attributes to any link whose href points to
@@ -1487,6 +2191,14 @@ class Lite_Site {
 		// the rest of this method needs a string.
 		$filtered = apply_filters( 'newspack_lite_site_post_content', $content );
 		$content  = is_string( $filtered ) ? $filtered : ( is_string( $content ) ? $content : '' );
+
+		// The linking pass consumes every token it finds, so this is for the
+		// case where a publisher has unhooked it. Running it unconditionally
+		// would let it reach inside a link that pass had already built, past
+		// the escaping that made the link safe.
+		if ( ! has_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'link_stashed_embed_urls' ] ) ) {
+			$content = self::unstash_embed_urls( $content );
+		}
 
 		// Remove HTML comments. The single-token `.` with the `s` modifier stays
 		// linear on an unclosed `<!--`, where alternation-based patterns
@@ -1609,7 +2321,143 @@ class Lite_Site {
 		// Clean up any empty paragraphs.
 		$content = self::or_original( preg_replace( '/<p>\s*<\/p>/', '', $content ), $content );
 
-		return self::add_external_link_attrs( $content );
+		return self::add_external_link_attrs( self::link_internal_lite_pages( $content ) );
+	}
+
+	/**
+	 * Take the address out of an unresolved embed's wrapper and stash it.
+	 *
+	 * A lite page renders an embed block without reaching the provider, so
+	 * the block falls back to printing its address inside the embed wrapper.
+	 * As text that address is no use to a reader: it names a destination the
+	 * page won't take them to. Wrapping it in an anchor costs nothing and
+	 * leaves the page honest: an embed either degrades to a link or is
+	 * dropped.
+	 *
+	 * Only a wrapper holding nothing but one address is touched. A resolved
+	 * embed holds an iframe, which wp_kses() drops, and that is the other
+	 * half of the same rule.
+	 *
+	 * This is the first of two passes. It takes the address out of the wrapper
+	 * and leaves a token of its own in place, so that every callback that runs
+	 * afterwards sees an opaque run of upper-case letters and digits rather
+	 * than an address it might rewrite. link_stashed_embed_urls() turns the
+	 * token into the finished link once the chain is done.
+	 *
+	 * Splitting it this way is what keeps the link honest. Reading the address
+	 * early is not enough on its own: wptexturize rewrites a double hyphen in
+	 * the text as an en dash, do_shortcode expands a bracketed tag inside it,
+	 * and capital_P_dangit rewrites one spelling of WordPress in both the text
+	 * and the address. A token survives all three.
+	 *
+	 * Runs at priority 9, registered after do_blocks so it reads rendered
+	 * blocks, and again at 12 for a wrapper a shortcode built at 11.
+	 *
+	 * @param string $content Post content.
+	 * @return string Content with embed addresses stashed.
+	 */
+	public static function stash_embed_urls( string $content ): string {
+		$stashed = preg_replace_callback(
+			self::EMBED_WRAPPER_PATTERN,
+			static function ( $matches ) {
+				// Only the five entities an escape in this pipeline can have
+				// produced. Decoding every named entity would put characters
+				// in the address that the publisher did not write.
+				$url = wp_specialchars_decode( $matches[3], ENT_QUOTES );
+
+				return $matches[1] . $matches[2] . self::EMBED_TOKEN_OPEN
+					. bin2hex( $url )
+					. self::EMBED_TOKEN_CLOSE . $matches[4] . $matches[5];
+			},
+			$content
+		);
+
+		// A pattern failure returns null. Handing back the content unchanged
+		// costs a link; casting null to a string would cost the article.
+		return null === $stashed ? $content : $stashed;
+	}
+
+	/**
+	 * Turn each stashed address into a link.
+	 *
+	 * Runs after the last callback this plugin registers on the chain, so none
+	 * of them can rewrite the destination or the text the reader sees. A
+	 * callback a publisher adds at 21 or later runs after this one and does
+	 * see a finished link.
+	 *
+	 * @param string $content Post content.
+	 * @return string Content with the stashed addresses linked.
+	 */
+	public static function link_stashed_embed_urls( string $content ): string {
+		$linked = preg_replace_callback(
+			self::EMBED_TOKEN_PATTERN,
+			static function ( $matches ) {
+				$url  = self::decode_embed_token( $matches[1] );
+				$safe = esc_url_raw( $url );
+
+				// An address esc_url_raw() refuses outright, a scheme it does
+				// not allow, is shown as text rather than linked to nowhere.
+				if ( '' === $safe ) {
+					return esc_html( $url );
+				}
+
+				// esc_url() both encodes and drops. Encoding changes how the
+				// address is spelled and not where it goes, so the address as
+				// written is still the honest thing to show. Dropping does
+				// change where it goes, and then the reader should see what
+				// they will get. Decoding tells the two apart.
+				$text = rawurldecode( $safe ) === $url ? $url : $safe;
+
+				return sprintf(
+					'<a href="%s">%s</a>',
+					esc_url( $url ),
+					esc_html( $text )
+				);
+			},
+			$content
+		);
+
+		return null === $linked ? $content : $linked;
+	}
+
+	/**
+	 * Put a stashed address back as plain text.
+	 *
+	 * The safety net for a token that reaches the end of the chain with no
+	 * link made, which happens when a publisher unhooks the linking pass. An
+	 * address as text is what a lite page showed before either pass existed; a
+	 * token on the page would be worse than both.
+	 *
+	 * clean_content() calls this only when the linking pass is absent. It must
+	 * not run alongside that pass, which has already turned every token into a
+	 * link by then: a sentinel inside a real address survives esc_url(), and
+	 * substituting over it here would rewrite a destination that was correct.
+	 *
+	 * @param string $content Post content.
+	 * @return string Content with any stashed address back as text.
+	 */
+	private static function unstash_embed_urls( string $content ): string {
+		$plain = preg_replace_callback(
+			self::EMBED_TOKEN_PATTERN,
+			static function ( $matches ) {
+				return esc_html( self::decode_embed_token( $matches[1] ) );
+			},
+			$content
+		);
+
+		return null === $plain ? $content : $plain;
+	}
+
+	/**
+	 * Read an address back out of a stash token.
+	 *
+	 * @param string $hex The token's hexadecimal body.
+	 * @return string The address, or an empty string when it cannot be read.
+	 */
+	private static function decode_embed_token( string $hex ): string {
+		$url = hex2bin( $hex );
+
+		return is_string( $url ) ? $url : '';
 	}
 
 	/**

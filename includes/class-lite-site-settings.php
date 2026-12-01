@@ -25,6 +25,11 @@ class Lite_Site_Settings {
 	const WAS_ENABLED_OPTION_NAME = 'newspack_lite_site_was_enabled';
 
 	/**
+	 * The option that holds the generation the lite page cache keys are built from.
+	 */
+	const PAGE_CACHE_GENERATION_OPTION_NAME = 'newspack_lite_site_page_cache_generation';
+
+	/**
 	 * Slug of the RSS admin page, which holds the Entries and Feeds tabs.
 	 */
 	const RSS_PAGE_SLUG = 'newspack-lite-site-rss';
@@ -78,6 +83,7 @@ class Lite_Site_Settings {
 		add_filter( 'admin_body_class', [ __CLASS__, 'admin_header_body_class' ] );
 		add_action( 'current_screen', [ __CLASS__, 'maybe_redirect_legacy_entries_list' ] );
 		add_filter( 'submenu_file', [ __CLASS__, 'filter_entries_submenu_file' ] );
+		add_filter( 'rest_endpoints', [ __CLASS__, 'add_settings_validation' ] );
 		add_action( 'updated_option', [ __CLASS__, 'handle_updated_option' ], 10, 3 );
 		add_action( 'added_option', [ __CLASS__, 'handle_added_option' ], 10, 2 );
 	}
@@ -111,6 +117,7 @@ class Lite_Site_Settings {
 					'primary_color'          => '',
 					'font_import_url'        => '',
 					'font_body'              => '',
+					'font_heading'           => '',
 				],
 				'sanitize_callback' => [ __CLASS__, 'sanitize_settings' ],
 				'show_in_rest'      => [
@@ -184,11 +191,75 @@ class Lite_Site_Settings {
 								'type'    => 'string',
 								'default' => '',
 							],
+							'font_heading'           => [
+								'type'    => 'string',
+								'default' => '',
+							],
 						],
 					],
 				],
 			]
 		);
+	}
+
+	/**
+	 * Put this plugin's own validation on the settings route.
+	 *
+	 * The settings controller replaces whatever `arg_options` a setting
+	 * registers with its own sanitize callback, so a validate callback given
+	 * at registration never runs. Adding it to the route once it is built is
+	 * the seam that does.
+	 *
+	 * @param array $endpoints Registered REST routes.
+	 * @return array The routes, with this plugin's validation added.
+	 */
+	public static function add_settings_validation( $endpoints ) {
+		foreach ( $endpoints['/wp/v2/settings'] ?? [] as $index => $handler ) {
+			if ( isset( $handler['args'][ self::OPTION_NAME ] ) ) {
+				$endpoints['/wp/v2/settings'][ $index ]['args'][ self::OPTION_NAME ]['validate_callback'] = [ __CLASS__, 'validate_settings' ];
+			}
+		}
+
+		return $endpoints;
+	}
+
+	/**
+	 * Validate the settings a REST request is saving.
+	 *
+	 * The schema alone rejects a Posts per Page it does not like with a message
+	 * built from the raw property name, which the admin screens show to the
+	 * publisher word for word. This answers every refused Posts per Page in
+	 * the field's own words and leaves every other property to the schema.
+	 *
+	 * @param mixed            $value   The value being saved.
+	 * @param \WP_REST_Request $request The request.
+	 * @param string           $param   The parameter name.
+	 * @return true|\WP_Error True when the value is allowed, WP_Error when it is not.
+	 */
+	public static function validate_settings( $value, $request, $param ) {
+		$given    = is_array( $value ) && array_key_exists( 'posts_per_page', $value );
+		$per_page = $given ? $value['posts_per_page'] : null;
+
+		// Leaving the field empty drops the key, which is how a publisher asks
+		// for the number in the site's reading settings, so an absent key is
+		// left to the schema. Anything that is sent and refused says what to
+		// enter instead of naming the raw property, which is what the schema's
+		// own message would do. rest_is_integer() accepts a whole number sent
+		// as a string and refuses one with a fraction, so by the time the
+		// bounds are compared the value is numeric and whole and needs no
+		// cast. Casting a float too large for an int warns on PHP 8.5.
+		if ( $given && ( ! rest_is_integer( $per_page ) || 1 > $per_page || 100 < $per_page ) ) {
+			return new \WP_Error(
+				'rest_invalid_param',
+				__( 'Enter a number from 1 to 100.', 'newspack-lite-site' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		$registered = get_registered_settings();
+		$schema     = $registered[ self::OPTION_NAME ]['show_in_rest']['schema'] ?? null;
+
+		return $schema ? rest_validate_value_from_schema( $value, $schema, $param ) : true;
 	}
 
 	/**
@@ -248,7 +319,7 @@ class Lite_Site_Settings {
 		$ordered_categories = self::build_ordered_categories( $all_categories, 0, 0 );
 
 		$theme_color     = Lite_Site::get_theme_primary_color();
-		$default_color   = 'currentcolor' !== $theme_color ? $theme_color : '#808080';
+		$default_color   = preg_match( '/^#[0-9a-f]{3,8}$/i', $theme_color ) ? $theme_color : '#808080';
 		$interval_labels = RSS_Importer::get_interval_labels();
 
 		wp_localize_script(
@@ -258,6 +329,8 @@ class Lite_Site_Settings {
 				'rss'          => self::RSS_HOOK_SUFFIX === $hook_suffix ? self::get_rss_data() : null,
 				'rssEntries'   => self::RSS_HOOK_SUFFIX === $hook_suffix ? self::get_rss_entries_data() : null,
 				'defaultColor' => $default_color,
+				'isBlockTheme' => wp_is_block_theme(),
+				'themeFonts'   => wp_list_pluck( Lite_Site::get_theme_fonts(), 'family' ),
 				'homeUrl'      => home_url( '/' ),
 				'categories'   => array_values(
 					array_map(
@@ -759,7 +832,7 @@ class Lite_Site_Settings {
 
 	/**
 	 * Schedule a rewrite rule flush when the lite site is enabled/disabled or the URL base (Lite Site Suffix) changes,
-	 * and record that Lite Site has been turned on.
+	 * record that Lite Site has been turned on, and drop the cached lite pages.
 	 *
 	 * @param string $option    Option name.
 	 * @param mixed  $old_value Previous option value.
@@ -774,6 +847,11 @@ class Lite_Site_Settings {
 			Lite_Site::remember_enabled();
 		}
 
+		// Any setting can change what a lite page renders, and this fires only
+		// when the stored settings differ, so every save that changes them
+		// drops the pages cached under the settings it replaced.
+		Lite_Site::rotate_page_cache_generation();
+
 		$url_base_changed = ( $old_value['url_base'] ?? '' ) !== ( $new_value['url_base'] ?? '' );
 		$enabled_changed  = ! empty( $old_value['enabled'] ) !== ! empty( $new_value['enabled'] );
 
@@ -784,7 +862,8 @@ class Lite_Site_Settings {
 
 	/**
 	 * Schedule a rewrite rule flush when the option is created for the first time,
-	 * and record that Lite Site has been turned on if it is created on.
+	 * record that Lite Site has been turned on if it is created on, and drop
+	 * the cached lite pages.
 	 *
 	 * Covers the first-save case where update_option() falls back to add_option()
 	 * and updated_option does not fire.
@@ -799,6 +878,7 @@ class Lite_Site_Settings {
 		if ( ! empty( $value['enabled'] ) ) {
 			Lite_Site::remember_enabled();
 		}
+		Lite_Site::rotate_page_cache_generation();
 		set_transient( 'nls_flush_rewrite_rules', true );
 	}
 
@@ -830,6 +910,7 @@ class Lite_Site_Settings {
 			'primary_color'          => ! empty( $settings['primary_color'] ) ? ( sanitize_hex_color( $settings['primary_color'] ) ?? '' ) : '',
 			'font_import_url'        => self::sanitize_font_import_url( $settings['font_import_url'] ?? '' ),
 			'font_body'              => sanitize_text_field( $settings['font_body'] ?? '' ),
+			'font_heading'           => sanitize_text_field( $settings['font_heading'] ?? '' ),
 		];
 	}
 

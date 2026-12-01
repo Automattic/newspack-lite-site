@@ -37,6 +37,7 @@ function getDefaultSettings(): SiteSettings {
 		primary_color: '',
 		font_import_url: '',
 		font_body: '',
+		font_heading: '',
 	};
 }
 
@@ -110,7 +111,12 @@ export function useSettings() {
 			setSavedSettings( saved );
 			return true;
 		} catch ( err ) {
-			setError( ( err as Error ).message ?? __( "Couldn't save settings. Try again.", 'newspack-lite-site' ) );
+			// A rejected save answers with "Invalid parameter(s)" and keeps what
+			// was wrong with each one in data.params, so that is the part worth
+			// showing.
+			const params = ( err as { data?: { params?: Record< string, string > } } )?.data?.params;
+			const detail = params ? Object.values( params )[ 0 ] : undefined;
+			setError( detail ?? ( err as Error ).message ?? __( "Couldn't save settings. Try again.", 'newspack-lite-site' ) );
 			return false;
 		} finally {
 			setIsSaving( false );

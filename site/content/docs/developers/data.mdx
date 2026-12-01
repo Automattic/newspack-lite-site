@@ -3,7 +3,7 @@ title: Data
 description: What Lite Site stores, for queries, migrations, and reports, and how to remove all of it.
 ---
 
-Lite Site keeps its data in standard WordPress storage, so any tool that reads WordPress can read it. Settings, the RSS feed list and a record that Lite Site has been turned on sit in three options. Imported RSS items are posts of a custom post type. Short-lived caches are transients and object cache entries, and the RSS import runs on WordPress cron.
+Lite Site keeps its data in standard WordPress storage, so any tool that reads WordPress can read it. Settings, the RSS feed list, a record that Lite Site has been turned on and the article cache generation sit in four options. Imported RSS items are posts of a custom post type. Short-lived caches are transients and object cache entries, and the RSS import runs on WordPress cron.
 
 This page lists the names to use when querying that data directly, in a migration or a report. Use the settings screens or the REST API when possible.
 
@@ -25,9 +25,10 @@ All settings are one option, `newspack_lite_site_settings`, stored as an array. 
 | `custom_css` | `string` | `''` | CSS added to every page, including the offline page. Stored as entered. On output, any `</style` is escaped so the CSS can't end the style element. |
 | `external_links_new_tab` | `bool` | `true` | Whether links to other sites open in a new tab. |
 | `ga4_measurement_id` | `string` | `''` | The Google Analytics 4 measurement ID. |
-| `primary_color` | `string` | `''` | A hex color. Empty uses the theme's color: on a block theme, the first color of the palette (custom, then theme, then WordPress's default); on a classic theme, the Newspack theme's primary color, otherwise the text color. |
-| `font_import_url` | `string` | `''` | The address of a font stylesheet. |
-| `font_body` | `string` | `''` | The body font name. |
+| `primary_color` | `string` | `''` | A hex color, used on classic themes. Empty uses the Newspack theme's primary color, or the text color when the theme has none. Ignored on a block theme, where the link color, page background and text color come from its global styles, including changes made in the Site Editor. |
+| `font_import_url` | `string` | `''` | The address of a font stylesheet. Ignored on a block theme. |
+| `font_body` | `string` | `''` | The body font name. Empty uses a system font. On a block theme, it must name a font family registered in its global styles, from theme.json or the font library; that family's font faces are printed, and any other value counts as empty. Empty there uses the system font of the same kind as the theme's body font (serif, sans-serif or monospace). |
+| `font_heading` | `string` | `''` | Block themes only. The heading font, a font family registered in the theme's global styles; its font faces are printed. Empty, or any other value, uses the system font of the same kind as the theme's heading font, or of its body font when it sets no heading font; headings follow the body when that gives the same font. |
 
 Turning Lite Site on or off, changing its path, or the option's first save marks the rewrite rules for a refresh, through the `nls_flush_rewrite_rules` transient.
 
@@ -82,10 +83,16 @@ Feeds are managed through the REST API in the `newspack-lite-site/v1` namespace,
 
 Lite Site keeps two short-lived copies so a busy site doesn't render the same page again and again.
 
-- **Article cache.** The finished HTML of an article is stored as a transient named `nls_page_` plus the MD5 hash of its path, for 15 minutes. It is stored only for ordinary requests to the site's own address, so a request with a query string or a login cookie doesn't fill it. The homepage is not stored.
+- **Article cache.** The finished HTML of an article is stored as a transient named `nls_page_` plus the MD5 hash of its path and the current cache generation, for 15 minutes. It is stored only for ordinary requests to the site's own address, so a request with a query string or a login cookie doesn't fill it. The homepage is not stored.
 - **Address lookup cache.** The post an address belongs to is kept in the object cache, group `newspack_lite_site`, under a key that starts with `nls_post_`. A found post is kept for 3 hours. An address that finds nothing is kept for 5 minutes.
 
-Saving a post clears both for its Lite Site address, including the address it had before the save. Deleting a post clears them too. Changing a setting doesn't, so a new footer or color can take up to 15 minutes to show on an article that was recently opened.
+Saving a post clears both for its Lite Site address, including the address it had before the save. Deleting a post clears them too.
+
+Saving settings moves the cache generation on, which is a token in the `newspack_lite_site_page_cache_generation` option. Every article key changes with it, so no article stored before the save is read again and the next reader gets one rendered under the new settings. Nothing is deleted: the articles stored under the earlier generation are left to expire, and a site without a persistent object cache clears them on WordPress's twice-daily transient cleanup.
+
+The generation is a fresh token each time, never one used before, so putting a setting back to a value it held before starts a new generation rather than returning to an old one. That matters because saving a post clears the article key in use at the time and no other: an old generation coming back would serve articles that their posts have moved on from, or that have since been withdrawn.
+
+Address lookups don't depend on the settings or the generation, so a settings save keeps them.
 
 A second object cache group, `newspack-lite-site`, holds lookups for the admin screens, under keys that start with `entry_tags:` and `entry_feed_urls:`.
 
@@ -118,12 +125,13 @@ Deactivating or deleting the plugin leaves its data in place. Lite Site has no u
    wp cron event delete newspack_lite_site_rss_import
    ```
 
-4. Delete the three options.
+4. Delete the four options.
 
    ```bash
    wp option delete newspack_lite_site_settings
    wp option delete newspack_lite_site_rss_importer
    wp option delete newspack_lite_site_was_enabled
+   wp option delete newspack_lite_site_page_cache_generation
    ```
 
 5. Delete the cached articles and the other transients, which all start with `nls_`. This matches the options table only.

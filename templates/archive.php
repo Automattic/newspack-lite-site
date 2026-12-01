@@ -11,35 +11,15 @@ defined( 'ABSPATH' ) || exit;
 
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included from Lite_Site::include_archive_template(), so these variables are local to that method.
 
-$posts_per_page      = Lite_Site::get_posts_per_page();
 $categories          = Lite_Site::get_categories();
 $tags                = Lite_Site::get_tags();
 $excluded_categories = Lite_Site::get_excluded_categories();
 $excluded_tags       = Lite_Site::get_excluded_tags();
 $current_page        = max( 1, absint( get_query_var( 'lite_page', 1 ) ) );
 
-$query_args = [
-	'post_type'      => [ 'post', Post_Type::POST_TYPE ],
-	'post_status'    => 'publish',
-	'has_password'   => false,
-	'posts_per_page' => $posts_per_page,
-	'paged'          => $current_page,
-];
-if ( ! empty( $categories ) ) {
-	$query_args['category__in'] = $categories;
-}
-if ( ! empty( $tags ) ) {
-	$query_args['tag__in'] = $tags;
-}
-if ( ! empty( $excluded_categories ) ) {
-	$query_args['category__not_in'] = $excluded_categories;
-}
-if ( ! empty( $excluded_tags ) ) {
-	$query_args['tag__not_in'] = $excluded_tags;
-}
-
-$query       = new \WP_Query( $query_args );
-$total_pages = max( 1, (int) $query->max_num_pages );
+$archive_page = Lite_Site::get_archive_page( $current_page );
+$lite_posts   = $archive_page['posts'];
+$total_pages  = $archive_page['total_pages'];
 
 // A page number past the end has no posts to show. Serving it as an empty
 // page leaves a reader unable to tell a stale link from a broken site, so
@@ -49,7 +29,7 @@ if ( $current_page > $total_pages ) {
 	return;
 }
 
-$has_posts = ! empty( $query->posts );
+$has_posts = ! empty( $lite_posts );
 
 ?>
 <!DOCTYPE html>
