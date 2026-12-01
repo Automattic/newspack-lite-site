@@ -14,6 +14,10 @@ class Test_Lite_Site_Article_Date extends Lite_Site_TestCase {
 
 	/**
 	 * When the decoy post was published.
+	 *
+	 * Later than every article in this file, so the decoy stands in for the
+	 * newest post, which is the one WordPress leaves in the global on a real
+	 * request. An article dated after this would stop mirroring that.
 	 */
 	private const DECOY_POST_DATE = '2025-06-15 09:00:00';
 
@@ -44,14 +48,15 @@ class Test_Lite_Site_Article_Date extends Lite_Site_TestCase {
 				'post_date'   => self::DECOY_POST_DATE,
 			]
 		);
-	}
 
-	/**
-	 * Leave the global post as it was found.
-	 */
-	public function tear_down() {
-		unset( $GLOBALS['post'] );
-		parent::tear_down();
+		// The two constants are kept in step by hand, and the date format is
+		// set just above. If either drifts, the assertion that the decoy's
+		// date is absent would stop matching anything and pass for free.
+		$this->assertSame(
+			self::DECOY_DATE,
+			get_the_date( '', $this->decoy_post_id ),
+			'The decoy has to render as DECOY_DATE for its absence to be worth asserting.'
+		);
 	}
 
 	/**
@@ -95,6 +100,10 @@ class Test_Lite_Site_Article_Date extends Lite_Site_TestCase {
 
 		$html = $this->render_lite_article( $post_id );
 
+		// Asserted first so a post that stops resolving reads as a lookup
+		// failure rather than as a date failure: the template answers an
+		// unresolved path with the not-found page, which carries no date.
+		$this->assertStringContainsString( 'Budget hearing', $html, 'The article itself should render.' );
 		$this->assertStringContainsString( 'April 2, 2025', $html, 'The publish date should show.' );
 		$this->assertStringNotContainsString( self::DECOY_DATE, $html, 'The date of the post in the global should not show.' );
 	}
