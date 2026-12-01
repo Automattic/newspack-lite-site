@@ -125,10 +125,11 @@ export const FeedDrawer = ( { isOpen, feed, isSaving, error, onClose, onAdd, onU
 
 	const canSave = ! isSaving && ! isImporting && isKnownAuthor( draft.author_id ) && ( isEdit ? isDirty : '' !== draft.feed_url.trim() );
 
-	// The notice doesn't carry an import action of its own. Import Now sits in
-	// the footer, where it is in the same place for every feed whether the last
-	// run failed or not, and two buttons under one name would be no clearer for
-	// being next to the error.
+	// The notice names Import Now rather than carrying a second button for it.
+	// The action sits in the footer, in the same place for every feed whether
+	// the last run failed or not, and two buttons under one name would be no
+	// clearer for being next to the error. Naming it closes the distance for a
+	// reader who meets the error first and the footer last.
 	const errorActions: NoticeAction[] = feed
 		? [
 				{
@@ -157,7 +158,8 @@ export const FeedDrawer = ( { isOpen, feed, isSaving, error, onClose, onAdd, onU
 			<Drawer.Content>
 				{ feed?.last_result?.error && (
 					<Notice status="error" isDismissible={ false } politeness="polite" actions={ errorActions }>
-						{ feed.last_result.error }
+						{ feed.last_result.error } <br />
+						{ __( 'Use Import Now to try again.', 'newspack-lite-site' ) }
 					</Notice>
 				) }
 				{ error && (
