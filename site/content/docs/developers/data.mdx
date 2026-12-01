@@ -81,7 +81,9 @@ An import skips an item it has seen before by looking up its GUID against the en
 
 Permanently deleting an entry takes its `_rss_import_guid` meta with it, which would make the item look new. So the deletion is recorded in a second option, `newspack_lite_site_rss_deleted_guids`, stored as `[ md5( <GUID> ) => <feed ID> ]` and not autoloaded. An import treats a recorded GUID as already imported, reading the whole record rather than one feed's part of it, to match the query it extends: a deletion covers the item, not one feed's copy of it. The feed ID is kept so that removing or re-adding a feed can drop what that feed recorded, and so the record says where each deletion came from.
 
-The record holds up to 2,000 deletions in total, dropping the oldest first, and an emptied record is deleted rather than stored as an empty row. Adding a feed clears what an earlier copy of the same URL recorded, so a feed taken out by hand still starts afresh when it comes back.
+The record holds up to 2,000 deletions in total, dropping the oldest first, and an emptied record is deleted rather than stored as an empty row. An entry whose key or value is not a 32-character hash is dropped on read, so a hand-edited row, or one left by an earlier shape of this option, degrades to a partial record instead of raising inside the deletion hook.
+
+Adding a feed is the only thing that clears the record, and it clears what the same feed ID recorded before. Removing a feed leaves its deletions in place: the feed recorded against a deletion is whichever feed's import created the entry, every other feed carrying the item was deduplicated away and appears nowhere, so dropping a removed feed's deletions would hand the item back to feeds that are still listing it.
 
 Trashing an entry records nothing while it sits in the trash, because a trashed post keeps its meta and the query above finds it. Emptying the trash is a permanent deletion and is recorded like any other, including when core's `wp_scheduled_delete` empties it after `EMPTY_TRASH_DAYS`.
 
@@ -112,7 +114,7 @@ If the site has a persistent object cache, transients live there and not in the 
 
 Deactivating or deleting the plugin leaves its data in place. Lite Site has no uninstall step. Run these commands with WP-CLI, in this order, only when the site will not use Lite Site again. Step 2 deletes every imported RSS entry and its images. Run it before anyone deletes entries in the dashboard, because images of deleted entries stay in the Media Library unattached, and step 2 can't find them.
 
-1. Deactivate the plugin, so nothing re-adds its rewrite rules or imports more entries while you clean up.
+1. Deactivate the plugin, so nothing re-adds its rewrite rules, imports more entries, or records the entries you delete in step 2, while you clean up.
 
    ```bash
    wp plugin deactivate newspack-lite-site

@@ -35,8 +35,9 @@ class RSS_Importer {
 	 * Shape: `[ md5( GUID ) => feed ID that recorded it ]`. The record is read
 	 * across every feed, because deduplication already treats a GUID as the
 	 * identity of an item rather than of one feed's copy of it. The feed ID is
-	 * kept so that removing a feed can drop what it recorded, and so that a
-	 * weak GUID can be scoped to its own feed. See get_existing_guids().
+	 * kept so that adding a feed can drop what an earlier copy of the same URL
+	 * recorded, which is the one way back for an item deleted by mistake. See
+	 * get_existing_guids() and rest_add_feed().
 	 */
 	const DELETED_GUIDS_OPTION_NAME = 'newspack_lite_site_rss_deleted_guids';
 
@@ -323,12 +324,6 @@ class RSS_Importer {
 			);
 		}
 
-		// Drop anything an earlier copy of this feed recorded, so that adding a
-		// URL back imports it afresh however the previous copy left. Removing
-		// a feed through the admin screens already does this; a feed taken out
-		// by hand, or by a partial restore, does not.
-		self::forget_deleted_guids( $feed_id );
-
 		$feeds[ $feed_id ] = [
 			'feed_url'    => $feed_url,
 			'interval'    => $interval,
@@ -354,6 +349,16 @@ class RSS_Importer {
 		}
 
 		self::save_feeds( $feeds );
+
+		// After the feed list is saved, and after the scheduling failure above
+		// returns, so a request that does not add the feed leaves the record
+		// alone. Those entries suppress items for every feed, so dropping them
+		// on a failed add would let live feeds re-import retracted items.
+		//
+		// This is the only place the record is cleared. Removing a feed leaves
+		// it, because a retracted item is retracted whoever carried it, and
+		// other feeds may still be listing it.
+		self::forget_deleted_guids( $feed_id );
 
 		return self::rest_feeds_response( $feeds );
 	}
@@ -522,8 +527,6 @@ class RSS_Importer {
 			return self::rest_feeds_response( self::get_feeds() );
 		}
 
-		$removed_feed_id = null;
-
 		switch ( $feed_action ) {
 			case 'pause':
 				$feeds[ $feed_id ]['status'] = 'paused';
@@ -548,18 +551,10 @@ class RSS_Importer {
 			case 'delete':
 				wp_clear_scheduled_hook( self::CRON_HOOK, [ $feed_id ] );
 				unset( $feeds[ $feed_id ] );
-				$removed_feed_id = $feed_id;
 				break;
 		}
 
 		self::save_feeds( $feeds );
-
-		// After the feed list is saved, so that a request stopping in between
-		// leaves a record for a feed that no longer exists, which nothing
-		// reads, instead of a listed feed with its record already dropped.
-		if ( null !== $removed_feed_id ) {
-			self::forget_deleted_guids( $removed_feed_id );
-		}
 
 		return self::rest_feeds_response( $feeds );
 	}
@@ -575,22 +570,14 @@ class RSS_Importer {
 	public static function rest_delete_feeds( \WP_REST_Request $request ) {
 		$feeds = self::get_feeds();
 
-		$removed = [];
-
 		foreach ( (array) $request->get_param( 'ids' ) as $feed_id ) {
 			if ( isset( $feeds[ $feed_id ] ) ) {
 				wp_clear_scheduled_hook( self::CRON_HOOK, [ $feed_id ] );
 				unset( $feeds[ $feed_id ] );
-				$removed[] = $feed_id;
 			}
 		}
 
 		self::save_feeds( $feeds );
-
-		// After the feed list is saved, for the reason given in rest_feed_action().
-		foreach ( $removed as $feed_id ) {
-			self::forget_deleted_guids( $feed_id );
-		}
 
 		return self::rest_feeds_response( $feeds );
 	}
@@ -652,9 +639,12 @@ class RSS_Importer {
 	/**
 	 * Get the record of deleted entries.
 	 *
-	 * Values that are not a feed ID are dropped, so a corrupted or hand-edited
-	 * row degrades to a partial record instead of raising inside the deletion
-	 * hook, where it would stop an editor deleting anything at all.
+	 * Entries whose key or value is not a 32-character hash are dropped, so a
+	 * corrupted or hand-edited row, or one left by an earlier shape of this
+	 * option, degrades to a partial record instead of raising inside the
+	 * deletion hook, where it would stop an editor deleting anything at all.
+	 * Dropping them on read also keeps the cap counting real deletions, and
+	 * leaves nothing that no feed ID can ever match and so nothing could clear.
 	 *
 	 * @return array<string, string> Map of md5( GUID ) to the feed ID that recorded it.
 	 */
@@ -665,7 +655,15 @@ class RSS_Importer {
 			return [];
 		}
 
-		return array_filter( $option, 'is_string' );
+		return array_filter(
+			$option,
+			static function ( $recorded_by, $hash ) {
+				return is_string( $hash ) && is_string( $recorded_by )
+					&& 1 === preg_match( '/^[a-f0-9]{32}$/', $hash )
+					&& 1 === preg_match( '/^[a-f0-9]{32}$/', $recorded_by );
+			},
+			ARRAY_FILTER_USE_BOTH
+		);
 	}
 
 	/**
@@ -728,12 +726,15 @@ class RSS_Importer {
 	 * @param int           $post_id The post about to be deleted.
 	 * @param \WP_Post|null $post    The post object, when WordPress passes it.
 	 */
-	public static function remember_deleted_entry( $post_id, $post = null ): void {
-		// Parameters are left untyped on purpose. This is a public hook
-		// callback, and third-party code fires `before_delete_post` with one
-		// argument or with values of its own choosing; a type error here would
-		// stop an editor deleting anything at all.
+	public static function remember_deleted_entry( int $post_id, ?\WP_Post $post = null ): void {
 		if ( ! $post instanceof \WP_Post ) {
+			// A zero id would make get_post() fall back to the post currently
+			// in the loop, which on a Lite Site entry page is an entry, and
+			// that would record an item nobody deleted.
+			if ( ! $post_id ) {
+				return;
+			}
+
 			$post = get_post( $post_id );
 		}
 
@@ -741,8 +742,12 @@ class RSS_Importer {
 			return;
 		}
 
-		$guid     = get_post_meta( $post_id, '_rss_import_guid', true );
-		$feed_url = get_post_meta( $post_id, '_rss_import_feed_url', true );
+		// Read from the post that was validated above, not from $post_id. The
+		// two can disagree when the hook is fired with arguments of someone
+		// else's choosing, and then the type check and the meta would be
+		// speaking about different posts.
+		$guid     = get_post_meta( $post->ID, '_rss_import_guid', true );
+		$feed_url = get_post_meta( $post->ID, '_rss_import_feed_url', true );
 
 		// An entry the importer did not create, or one whose meta is gone,
 		// carries nothing to record. Compared exactly, so that a GUID of "0"
@@ -942,7 +947,7 @@ class RSS_Importer {
 					break;
 				}
 
-				$existing_guids = self::get_existing_guids( $batch, $feed_url );
+				$existing_guids = self::get_existing_guids( $batch );
 
 				foreach ( $batch as $item ) {
 					if ( $imported >= self::MAX_ITEMS_PER_RUN ) {
@@ -1008,11 +1013,10 @@ class RSS_Importer {
 	 * Counts an entry that was deleted for good as existing, so the item is not
 	 * imported again. See remember_deleted_entry().
 	 *
-	 * @param \SimplePie_Item[] $items    Batch of RSS feed items to check.
-	 * @param string            $feed_url The RSS feed the batch came from.
+	 * @param \SimplePie_Item[] $items Batch of RSS feed items to check.
 	 * @return array<string, true> Map of existing GUIDs.
 	 */
-	private static function get_existing_guids( array $items, string $feed_url ): array {
+	private static function get_existing_guids( array $items ): array {
 		$guids = array_values(
 			array_map( fn( $item ) => self::get_item_guid( $item ), $items )
 		);

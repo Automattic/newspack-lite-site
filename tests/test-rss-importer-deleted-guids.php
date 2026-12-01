@@ -158,6 +158,19 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 	 * @return string The feed ID.
 	 */
 	private function register_feed( $feed_url ) {
+		$this->register_feed_response( $feed_url );
+
+		return RSS_Importer::get_feed_id( $feed_url );
+	}
+
+	/**
+	 * Add a feed through the REST route and return what the route answered,
+	 * for the tests that care whether the add succeeded.
+	 *
+	 * @param string $feed_url The feed URL.
+	 * @return WP_REST_Response|WP_Error The REST response.
+	 */
+	private function register_feed_response( $feed_url ) {
 		wp_set_current_user( $this->author_id );
 
 		$request = new WP_REST_Request( 'POST', '/newspack-lite-site/v1/rss-feeds' );
@@ -170,9 +183,7 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 			]
 		);
 
-		rest_do_request( $request );
-
-		return RSS_Importer::get_feed_id( $feed_url );
+		return rest_do_request( $request );
 	}
 
 	/**
@@ -345,10 +356,10 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * Removing a feed drops what it recorded, so adding the feed back imports
-	 * it afresh.
+	 * Removing a feed keeps what it recorded, because other feeds may still be
+	 * listing the item and a retracted item is retracted whoever carried it.
 	 */
-	public function test_deleting_the_feed_forgets_what_it_recorded() {
+	public function test_removing_a_feed_keeps_what_it_recorded() {
 		$this->import();
 		wp_delete_post( $this->entry_ids()[0], true );
 
@@ -357,17 +368,17 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 
 		$this->assertNotWPError( $response, 'Deleting the feed should succeed.' );
 		$this->assertArrayNotHasKey( $feed_id, RSS_Importer::get_feeds(), 'The feed should be gone.' );
-		$this->assertSame( [], $this->record(), 'The feed going should take its record with it.' );
-
-		$this->register_feed( self::FEED_URL );
-
-		$this->assertSame( 1, $this->import()['imported'], 'A feed added back should import from scratch.' );
+		$this->assertSame(
+			[ md5( self::ITEM_GUID ) => $feed_id ],
+			$this->record(),
+			'The record should outlive the feed.'
+		);
 	}
 
 	/**
-	 * The bulk delete route drops the record too.
+	 * The bulk delete route keeps the record too.
 	 */
-	public function test_bulk_deleting_a_feed_forgets_what_it_recorded() {
+	public function test_bulk_removing_a_feed_keeps_what_it_recorded() {
 		$this->import();
 		wp_delete_post( $this->entry_ids()[0], true );
 
@@ -376,34 +387,49 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 
 		$this->assertNotWPError( $response, 'The bulk delete should succeed.' );
 		$this->assertArrayNotHasKey( $feed_id, RSS_Importer::get_feeds(), 'The feed should be gone.' );
-		$this->assertSame( [], $this->record(), 'The feed going should take its record with it.' );
-	}
-
-	/**
-	 * Removing one feed leaves what another feed recorded alone, since a
-	 * retracted item is retracted whoever carried it.
-	 */
-	public function test_deleting_one_feed_keeps_another_feeds_record() {
-		$other_id = $this->register_feed( self::OTHER_FEED_URL );
-
-		$this->import( self::OTHER_FEED_URL );
-		wp_delete_post( $this->entry_ids()[0], true );
-
-		$this->delete_feed_via_rest( RSS_Importer::get_feed_id( self::FEED_URL ) );
-
 		$this->assertSame(
-			[ md5( self::ITEM_GUID ) => $other_id ],
+			[ md5( self::ITEM_GUID ) => $feed_id ],
 			$this->record(),
-			'Only the removed feed should lose what it recorded.'
+			'The record should outlive the feed.'
 		);
 	}
 
 	/**
-	 * Adding a feed clears a record an earlier copy of it left, however that
-	 * copy was removed. Taking the feeds option out by hand is the documented
-	 * cleanup step, and it bypasses the delete routes entirely.
+	 * Removing one feed must not un-suppress an item another live feed still
+	 * carries.
+	 *
+	 * The feed recorded against a deletion is whichever feed's import created
+	 * the entry. Every other feed carrying the same item was deduplicated away
+	 * and appears nowhere, so dropping a feed's record on removal would hand
+	 * those feeds the item back.
 	 */
-	public function test_adding_a_feed_clears_an_orphaned_record() {
+	public function test_removing_one_feed_keeps_an_item_suppressed_on_another() {
+		$this->register_feed( self::OTHER_FEED_URL );
+
+		// The first feed's import creates the entry; the second feed is
+		// deduplicated against it and so records nothing of its own.
+		$this->import();
+		$this->assertSame( 0, $this->import( self::OTHER_FEED_URL )['imported'], 'The second feed should dedupe against the entry.' );
+
+		wp_delete_post( $this->entry_ids()[0], true );
+		$this->assertSame( 0, $this->import( self::OTHER_FEED_URL )['imported'], 'Both feeds should skip it while it is recorded.' );
+
+		// The publisher drops the partnership that delivered it.
+		$this->delete_feed_via_rest( RSS_Importer::get_feed_id( self::FEED_URL ) );
+
+		$result = $this->import( self::OTHER_FEED_URL );
+
+		$this->assertSame( 0, $result['imported'], 'The item must not come back through the feed that is still configured.' );
+		$this->assertCount( 0, $this->entry_ids(), 'The retracted item should still be gone.' );
+	}
+
+	/**
+	 * Adding a feed clears what an earlier copy of the same URL recorded,
+	 * which is the one way back for an item deleted by mistake. It works
+	 * however the earlier copy left, including the documented cleanup that
+	 * deletes the feeds option by hand.
+	 */
+	public function test_adding_a_feed_clears_what_an_earlier_copy_recorded() {
 		$this->import();
 		wp_delete_post( $this->entry_ids()[0], true );
 
@@ -415,11 +441,36 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 		delete_option( RSS_Importer::FEEDS_OPTION_NAME );
 		$this->assertArrayHasKey( md5( self::ITEM_GUID ), $this->record(), 'The record should have outlived the feed.' );
 
-		$this->register_feed( self::FEED_URL );
+		$response = $this->register_feed_response( self::FEED_URL );
 
+		$this->assertNotWPError( $response, 'Adding the feed should succeed.' );
+		$this->assertArrayHasKey( $feed_id, RSS_Importer::get_feeds(), 'The feed should be listed again.' );
 		$this->assertSame( [], $this->record(), 'Adding the feed back should clear what the earlier copy recorded.' );
 		$this->assertSame( 1, $this->import()['imported'], 'The item should import again.' );
-		$this->assertSame( $feed_id, RSS_Importer::get_feed_id( self::FEED_URL ), 'The feed ID should be stable across the re-add.' );
+	}
+
+	/**
+	 * A failed add leaves the record alone. Its entries suppress items for
+	 * every feed, so dropping them when no feed was added would let live feeds
+	 * re-import retracted items after a request the admin was told failed.
+	 */
+	public function test_a_failed_add_keeps_the_record() {
+		$this->import();
+		wp_delete_post( $this->entry_ids()[0], true );
+
+		$before = $this->record();
+		$this->assertNotSame( [], $before, 'The deletion should be recorded first.' );
+
+		delete_option( RSS_Importer::FEEDS_OPTION_NAME );
+
+		// Make scheduling fail, which is the route's own 500 path.
+		add_filter( 'pre_schedule_event', '__return_false' );
+		$response = $this->register_feed_response( self::FEED_URL );
+		remove_filter( 'pre_schedule_event', '__return_false' );
+
+		$this->assertTrue( is_wp_error( $response ) || $response->is_error(), 'The add should have failed.' );
+		$this->assertSame( [], RSS_Importer::get_feeds(), 'No feed should have been added.' );
+		$this->assertSame( $before, $this->record(), 'The record should be untouched.' );
 	}
 
 	/**
@@ -502,8 +553,8 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 		update_option(
 			RSS_Importer::DELETED_GUIDS_OPTION_NAME,
 			[
-				md5( self::ITEM_GUID ) => $feed_id,
-				'later-hash'           => $feed_id,
+				md5( self::ITEM_GUID )    => $feed_id,
+				md5( 'a later deletion' ) => $feed_id,
 			],
 			false
 		);
@@ -517,7 +568,7 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 		wp_delete_post( $entry_id, true );
 
 		$this->assertSame(
-			[ 'later-hash', md5( self::ITEM_GUID ) ],
+			[ md5( 'a later deletion' ), md5( self::ITEM_GUID ) ],
 			array_keys( $this->record() ),
 			'Deleting it again should move it behind the later deletion.'
 		);
@@ -531,7 +582,7 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 		$filler  = [];
 
 		for ( $i = 0; $i < RSS_Importer::MAX_DELETED_GUIDS; $i++ ) {
-			$filler[ 'hash-' . $i ] = $feed_id;
+			$filler[ md5( 'filler-' . $i ) ] = $feed_id;
 		}
 
 		update_option( RSS_Importer::DELETED_GUIDS_OPTION_NAME, $filler, false );
@@ -543,7 +594,7 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 
 		$this->assertCount( RSS_Importer::MAX_DELETED_GUIDS, $record, 'The record should stay at the cap.' );
 		$this->assertArrayHasKey( md5( self::ITEM_GUID ), $record, 'The newest deletion should be kept.' );
-		$this->assertArrayNotHasKey( 'hash-0', $record, 'The oldest deletion should be forgotten.' );
+		$this->assertArrayNotHasKey( md5( 'filler-0' ), $record, 'The oldest deletion should be forgotten.' );
 	}
 
 	/**
@@ -610,12 +661,30 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 		$this->import();
 		wp_delete_post( $this->entry_ids()[0], true );
 
+		// Removing the feed and adding it back is what clears the record.
 		$this->delete_feed_via_rest( RSS_Importer::get_feed_id( self::FEED_URL ) );
+		$this->register_feed( self::FEED_URL );
 
+		$this->assertSame( [], $this->record(), 'The record should be empty.' );
 		$this->assertFalse(
 			get_option( RSS_Importer::DELETED_GUIDS_OPTION_NAME, false ),
 			'An empty record should leave no row behind.'
 		);
+	}
+
+	/**
+	 * A zero post id records nothing, rather than falling back to whatever
+	 * post is in the loop.
+	 */
+	public function test_the_hook_ignores_an_empty_post_id() {
+		$this->import();
+
+		// What get_post() would fall back to on a Lite Site entry page.
+		$GLOBALS['post'] = get_post( $this->entry_ids()[0] ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Stands in for a request rendering an entry.
+
+		RSS_Importer::remember_deleted_entry( 0 );
+
+		$this->assertSame( [], $this->record(), 'A zero id should record nothing.' );
 	}
 
 	/**
@@ -628,8 +697,10 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 		update_option(
 			RSS_Importer::DELETED_GUIDS_OPTION_NAME,
 			[
-				'well-formed' => $feed_id,
-				'broken'      => [ 'not', 'a', 'feed', 'id' ],
+				md5( 'some other deleted item' )    => $feed_id,
+				md5( 'an entry with a junk value' ) => [ 'not', 'a', 'feed', 'id' ],
+				'not-a-hash'                        => $feed_id,
+				md5( 'a value that is no feed' )    => 'also-not-a-hash',
 			],
 			false
 		);
@@ -644,7 +715,9 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 		$record = $this->record();
 
 		$this->assertArrayHasKey( md5( self::ITEM_GUID ), $record, 'The deletion should still have been recorded.' );
-		$this->assertArrayHasKey( 'well-formed', $record, 'The sound part of the record should survive.' );
-		$this->assertArrayNotHasKey( 'broken', $record, 'The malformed entry should be dropped.' );
+		$this->assertArrayHasKey( md5( 'some other deleted item' ), $record, 'The sound part of the record should survive.' );
+		$this->assertArrayNotHasKey( md5( 'an entry with a junk value' ), $record, 'A value of the wrong type should be dropped.' );
+		$this->assertArrayNotHasKey( 'not-a-hash', $record, 'A key that is not a hash should be dropped.' );
+		$this->assertArrayNotHasKey( md5( 'a value that is no feed' ), $record, 'A value that is no feed ID should be dropped.' );
 	}
 }
