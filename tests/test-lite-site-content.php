@@ -1873,4 +1873,54 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 		$this->assertStringNotContainsString( 'lite-image-placeholder', $content, 'No button for a beacon.' );
 		$this->assertStringNotContainsString( 'pixel.some-other-domain.test', $content, 'And its URL never reaches the page.' );
 	}
+
+	/**
+	 * A lazy loader that parks a one-pixel stub on src often declares that
+	 * stub's size on the tag too. Those numbers describe the stub, not the
+	 * photograph on data-src, so reading them as a beacon's size deleted the
+	 * photograph and left the article with a hole where it had been.
+	 */
+	public function test_clean_content_keeps_a_lazy_image_sized_like_its_stub() {
+		$stub    = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+		$content = Lite_Site::clean_content(
+			'<p>Story.</p><img class="lazyload" src="' . $stub . '" data-src="https://some-other-domain.test/flood.jpg" alt="Flood damage" width="1" height="1">'
+		);
+
+		$this->assertStringContainsString( 'lite-image-placeholder', $content, 'The photograph is still offered.' );
+		$this->assertStringContainsString( 'data-src="https://some-other-domain.test/flood.jpg"', $content, 'With its real source.' );
+		$this->assertStringContainsString( 'Flood damage', $content, 'And its description.' );
+	}
+
+	/**
+	 * A beacon ahead of the photograph is routine in syndicated markup. The
+	 * decorative test reads the first image in the figure, so taking it for
+	 * the whole figure deleted the photograph and the caption with it.
+	 */
+	public function test_clean_content_keeps_a_figure_whose_first_image_is_a_beacon() {
+		$content = Lite_Site::clean_content(
+			'<figure><img src="https://pixel.some-other-domain.test/b.gif" width="1" height="1">'
+			. '<img src="https://some-other-domain.test/levee.jpg" alt="The levee" width="1200" height="800">'
+			. '<figcaption>Crews check for scour.</figcaption></figure>'
+		);
+
+		$this->assertStringContainsString( 'data-src="https://some-other-domain.test/levee.jpg"', $content, 'The photograph survives the beacon ahead of it.' );
+		$this->assertStringContainsString( 'Crews check for scour.', $content, 'So does its caption.' );
+		$this->assertStringNotContainsString( 'pixel.some-other-domain.test', $content, 'The beacon URL does not reach the page.' );
+	}
+
+	/**
+	 * A document-relative href is not rejected by esc_url(), it is relocated:
+	 * photos/full.jpg becomes http://photos/full.jpg, a host the publisher
+	 * never wrote and that the reader would be sent to from a tap on the
+	 * image. The source side already refuses these, so the link side agrees.
+	 */
+	public function test_clean_content_drops_a_document_relative_figure_link() {
+		$content = Lite_Site::clean_content(
+			'<figure><a href="photos/full.jpg"><img src="https://some-other-domain.test/thumb.jpg" alt="Flood map" width="800" height="600" /></a></figure>'
+		);
+
+		$this->assertStringContainsString( 'lite-image-placeholder', $content, 'The image is still offered.' );
+		$this->assertStringNotContainsString( 'http://photos', $content, 'A relative path is not turned into a host.' );
+		$this->assertStringNotContainsString( '<a href', $content, 'And the figure keeps no link at all.' );
+	}
 }

@@ -2975,17 +2975,35 @@ class Lite_Site {
 			return self::table_caption_from_figure( $figure_html );
 		}
 
-		$image  = self::parse_image_attrs( $figure_html );
-		$source = self::pick_image_source( $image );
+		// parse_image_attrs() reads the first <img>, and the decorative test
+		// speaks only for that one. A figure can hold more: a tracking pixel
+		// ahead of the photograph is routine in syndicated and imported
+		// markup, and deleting the figure would take the photograph and the
+		// caption with it. Drop the decorative ones and judge what is left.
+		$remaining = $figure_html;
 
-		if ( '' === $source['src'] ) {
-			return $figure_html;
-		}
+		while ( true ) {
+			$image  = self::parse_image_attrs( $remaining );
+			$source = self::pick_image_source( $image );
 
-		// The same rule the bare path uses. Without it a beacon wrapped in a
-		// figure keeps its URL on the page with a button inviting the tap.
-		if ( self::is_decorative_image( $image ) ) {
-			return '';
+			if ( '' === $source['src'] ) {
+				return $figure_html;
+			}
+
+			if ( ! self::is_decorative_image( $image, $source['declared'] ) ) {
+				break;
+			}
+
+			$without = preg_replace( '/' . self::IMG_TAG_PATTERN . '/i', '', $remaining, 1 );
+
+			// Nothing else to offer, so the figure goes. Without it a beacon
+			// wrapped in a figure keeps its URL on the page with a button
+			// inviting the tap.
+			if ( null === $without || ! preg_match( '/<img\b/i', $without ) ) {
+				return '';
+			}
+
+			$remaining = $without;
 		}
 
 		$caption = '';
@@ -2994,9 +3012,36 @@ class Lite_Site {
 		}
 
 		return self::wrap_placeholder_in_figure_link(
-			$figure_html,
+			$remaining,
 			self::build_image_placeholder( $source, $image, $caption )
 		);
+	}
+
+	/**
+	 * Escape a link a reader will be sent to, refusing one that would move.
+	 *
+	 * @param string $href The href as the markup wrote it.
+	 * @return string The escaped href, or an empty string when it is not safe.
+	 */
+	private static function safe_link_href( string $href ): string {
+		$href = self::browser_url_value( $href );
+
+		if ( '' === $href ) {
+			return '';
+		}
+
+		// The same rule safe_image_src() applies, and for the same reason:
+		// esc_url() does not reject a document-relative path, it moves it.
+		// photo.jpg becomes http://photo.jpg, a registrable host the publisher
+		// never wrote, which the external-link pass then decorates and opens
+		// in a new tab.
+		$has_scheme = 1 === preg_match( '#^[a-z][a-z0-9+.\-]*:#i', $href );
+
+		if ( ! $has_scheme && ! in_array( $href[0], [ '/', '#', '?' ], true ) ) {
+			return '';
+		}
+
+		return esc_url( $href );
 	}
 
 	/**
@@ -3026,7 +3071,7 @@ class Lite_Site {
 			return $placeholder;
 		}
 
-		$href = esc_url( trim( $matches[1], '"\'' ) );
+		$href = self::safe_link_href( trim( $matches[1], '"\'' ) );
 
 		// esc_url() empties an href the page must not link to, and an empty one
 		// would point the reader at the page they are already on.
@@ -3069,7 +3114,7 @@ class Lite_Site {
 			return '';
 		}
 
-		if ( self::is_decorative_image( $image ) ) {
+		if ( self::is_decorative_image( $image, $source['declared'] ) ) {
 			return '';
 		}
 
@@ -3085,16 +3130,24 @@ class Lite_Site {
 	 * like a decorative one, and deleting it is the bug this pass exists to
 	 * fix. What does qualify is a Cover block's background and a beacon.
 	 *
-	 * @param array $image Attributes from parse_image_attrs().
+	 * @param array $image                 Attributes from parse_image_attrs().
+	 * @param bool  $size_describes_source True when the declared size belongs to
+	 *                                     the source the reader would be offered.
 	 * @return bool Whether to leave the image out of the page.
 	 */
-	private static function is_decorative_image( array $image ): bool {
+	private static function is_decorative_image( array $image, bool $size_describes_source = true ): bool {
 		// A Cover block's background, dropped by decision rather than by
 		// necessity. The lite page loads no block CSS, so a placeholder here
 		// would not in fact sit on top of anything; a Cover hero simply does
 		// not get a box, which is what the guide tells publishers.
 		if ( $image['has_cover_class'] ) {
 			return true;
+		}
+
+		// Past here the test is the declared size, so it is only worth asking
+		// when that size belongs to the source the reader would be offered.
+		if ( ! $size_describes_source ) {
+			return false;
 		}
 
 		// A beacon declares a tiny size. One edge is enough: no photograph is
@@ -3176,7 +3229,9 @@ class Lite_Site {
 	 * with the source attribute it was written next to is what stops that.
 	 *
 	 * @param array $image Attributes from parse_image_attrs().
-	 * @return array{src:string,srcset:string} Escaped values, empty when unusable.
+	 * @return array{src:string,srcset:string,declared:bool} Escaped values, empty
+	 *               when unusable; declared says whether the tag's own width,
+	 *               height and style describe the source that was chosen.
 	 */
 	private static function pick_image_source( array $image ): array {
 		$pairs = [
@@ -3189,13 +3244,20 @@ class Lite_Site {
 		foreach ( $pairs as $pair ) {
 			list( $src_key, $srcset_key ) = $pair;
 
+			// width, height and style describe the tag's own src. When the
+			// source comes from a loader attribute instead, they describe
+			// whatever stub the loader parked in src, and say nothing about
+			// the file the reader would get.
+			$declared = 'src' === $src_key;
+
 			$srcset = '' === $srcset_key ? '' : self::safe_image_srcset( $image[ $srcset_key ] );
 			$src    = self::safe_image_src( $image[ $src_key ] );
 
 			if ( '' !== $src ) {
 				return [
-					'src'    => $src,
-					'srcset' => $srcset,
+					'src'      => $src,
+					'srcset'   => $srcset,
+					'declared' => $declared,
 				];
 			}
 
@@ -3205,8 +3267,9 @@ class Lite_Site {
 
 				if ( '' !== $src ) {
 					return [
-						'src'    => $src,
-						'srcset' => $srcset,
+						'src'      => $src,
+						'srcset'   => $srcset,
+						'declared' => $declared,
 					];
 				}
 			}
@@ -3219,15 +3282,17 @@ class Lite_Site {
 
 			if ( '' !== $src ) {
 				return [
-					'src'    => $src,
-					'srcset' => '',
+					'src'      => $src,
+					'srcset'   => '',
+					'declared' => 'src' === $key,
 				];
 			}
 		}
 
 		return [
-			'src'    => '',
-			'srcset' => '',
+			'src'      => '',
+			'srcset'   => '',
+			'declared' => true,
 		];
 	}
 
