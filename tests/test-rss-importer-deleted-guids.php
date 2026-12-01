@@ -547,9 +547,12 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * A numeric-string GUID survives the record, which is what the key
-	 * preservation on the cap's slice is there for: PHP would otherwise turn
-	 * such a key into an integer and renumber it.
+	 * A numeric-string GUID survives the record.
+	 *
+	 * Keys are the GUID's md5, which is 32 characters and so too long to be
+	 * read as an integer, meaning PHP cannot renumber it on the cap's slice.
+	 * This holds that property: a GUID of digits would be the one to break it
+	 * if the record ever stored GUIDs as given.
 	 */
 	public function test_a_numeric_guid_is_matched_after_deletion() {
 		$numeric_feed = 'http://93.184.216.34/numeric-feed.xml';

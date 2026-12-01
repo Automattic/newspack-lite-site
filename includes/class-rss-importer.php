@@ -522,6 +522,8 @@ class RSS_Importer {
 			return self::rest_feeds_response( self::get_feeds() );
 		}
 
+		$removed_feed_id = null;
+
 		switch ( $feed_action ) {
 			case 'pause':
 				$feeds[ $feed_id ]['status'] = 'paused';
@@ -546,7 +548,7 @@ class RSS_Importer {
 			case 'delete':
 				wp_clear_scheduled_hook( self::CRON_HOOK, [ $feed_id ] );
 				unset( $feeds[ $feed_id ] );
-				$deleted_feed_id = $feed_id;
+				$removed_feed_id = $feed_id;
 				break;
 		}
 
@@ -555,8 +557,8 @@ class RSS_Importer {
 		// After the feed list is saved, so that a request stopping in between
 		// leaves a record for a feed that no longer exists, which nothing
 		// reads, instead of a listed feed with its record already dropped.
-		if ( isset( $deleted_feed_id ) ) {
-			self::forget_deleted_guids( $deleted_feed_id );
+		if ( null !== $removed_feed_id ) {
+			self::forget_deleted_guids( $removed_feed_id );
 		}
 
 		return self::rest_feeds_response( $feeds );
