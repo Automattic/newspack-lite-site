@@ -687,10 +687,15 @@ class RSS_Importer {
 	/**
 	 * Drop what one feed recorded.
 	 *
-	 * Called when a feed is removed and when one is added, so that adding a
-	 * URL back imports it afresh however the previous copy left. Deletions
-	 * recorded by other feeds are kept: a retracted item is retracted whoever
-	 * carried it.
+	 * Called only when a feed is added, so that adding a URL back imports it
+	 * afresh however the previous copy left. Removing a feed deliberately does
+	 * not call this: the feed recorded against a deletion is whichever feed's
+	 * import created the entry, and every other feed carrying the item was
+	 * deduplicated away and appears nowhere, so dropping a removed feed's
+	 * deletions would hand the item back to feeds still listing it.
+	 *
+	 * Deletions recorded by other feeds are kept either way: a retracted item
+	 * is retracted whoever carried it.
 	 *
 	 * @param string $feed_id The feed ID.
 	 */
