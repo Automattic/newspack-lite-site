@@ -245,8 +245,10 @@ class Lite_Site_Settings {
 		// left to the schema. Anything that is sent and refused says what to
 		// enter instead of naming the raw property, which is what the schema's
 		// own message would do. rest_is_integer() accepts a whole number sent
-		// as a string and refuses one with a fraction.
-		if ( $given && ( ! rest_is_integer( $per_page ) || 1 > (int) $per_page || 100 < (int) $per_page ) ) {
+		// as a string and refuses one with a fraction, so by the time the
+		// bounds are compared the value is numeric and whole and needs no
+		// cast. Casting a float too large for an int warns on PHP 8.5.
+		if ( $given && ( ! rest_is_integer( $per_page ) || 1 > $per_page || 100 < $per_page ) ) {
 			return new \WP_Error(
 				'rest_invalid_param',
 				__( 'Enter a number from 1 to 100.', 'newspack-lite-site' ),

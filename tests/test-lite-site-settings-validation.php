@@ -127,4 +127,24 @@ class Test_Lite_Site_Settings_Validation extends Lite_Site_TestCase {
 
 		$this->assertSame( 200, $response->get_status(), 'A save without the field should be allowed.' );
 	}
+
+	/**
+	 * A value that is not a number at all is refused in the same plain words.
+	 *
+	 * These used to fall past the range check to the schema, which answers by
+	 * naming the raw property. Without this, a condition rewritten to test for
+	 * a whole number before the range would pass the rest of this file while
+	 * putting that message back in front of a publisher.
+	 */
+	public function test_a_value_that_is_not_a_number_is_refused_in_plain_words() {
+		foreach ( [ true, [], 'ten', '5.5' ] as $value ) {
+			$response = $this->save_settings( [ 'posts_per_page' => $value ] );
+			$data     = $response->get_data();
+
+			$this->assertSame( 400, $response->get_status(), 'A value that is not a whole number should be refused.' );
+			$detail = $data['data']['params'][ Lite_Site_Settings::OPTION_NAME ] ?? '';
+			$this->assertStringContainsString( 'Enter a number from 1 to 100.', $detail, 'The message should say what to enter.' );
+			$this->assertStringNotContainsString( 'posts_per_page', $detail, 'The message should not name the raw property.' );
+		}
+	}
 }
