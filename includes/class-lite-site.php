@@ -341,9 +341,19 @@ class Lite_Site {
 	 * @return array{posts: \WP_Post[], total_pages: int} The page's posts and the number of pages.
 	 */
 	public static function get_archive_page( int $page ): array {
-		$page     = max( 1, $page );
-		$per_page = self::get_posts_per_page();
-		$base     = self::get_archive_query_args();
+		// The reading setting this falls back to can hold zero or -1, which
+		// would turn the slice below into a negative length and the page
+		// count into a division by zero.
+		$per_page = max( 1, self::get_posts_per_page() );
+
+		// The page number comes from the URL, where the rewrite rule puts no
+		// ceiling on the digits. Past the page below, the offset stops being a
+		// whole number, and array_slice() refuses a float outright. Cap it at
+		// the last page whose offset still fits, so an absurd page answers
+		// empty the way any other page past the end does.
+		$page = min( max( 1, $page ), intdiv( PHP_INT_MAX, $per_page ) );
+
+		$base = self::get_archive_query_args();
 
 		$sticky_ids   = self::get_archive_sticky_ids();
 		$sticky_total = count( $sticky_ids );
@@ -399,7 +409,7 @@ class Lite_Site {
 
 		return [
 			'posts'       => $posts,
-			'total_pages' => max( 1, (int) ceil( $total / max( 1, $per_page ) ) ),
+			'total_pages' => max( 1, (int) ceil( $total / $per_page ) ),
 		];
 	}
 
