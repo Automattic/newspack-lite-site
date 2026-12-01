@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-01T04:30:52+00:00\n"
+"POT-Creation-Date: 2026-12-01T05:01:47+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: newspack-lite-site\n"
@@ -161,103 +161,103 @@ msgstr ""
 msgid "Limit results to entries imported from the feed with this ID."
 msgstr ""
 
-#: includes/class-rss-importer.php:269
+#: includes/class-rss-importer.php:270
 msgid "Please enter a valid RSS feed URL."
 msgstr ""
 
-#: includes/class-rss-importer.php:277
-#: includes/class-rss-importer.php:367
+#: includes/class-rss-importer.php:278
+#: includes/class-rss-importer.php:369
 msgid "Please select a valid author."
 msgstr ""
 
-#: includes/class-rss-importer.php:285
-#: includes/class-rss-importer.php:379
+#: includes/class-rss-importer.php:286
+#: includes/class-rss-importer.php:381
 msgid "Choose how often to import this RSS feed."
 msgstr ""
 
-#: includes/class-rss-importer.php:296
+#: includes/class-rss-importer.php:297
 msgid "This RSS feed is already in the list."
 msgstr ""
 
-#: includes/class-rss-importer.php:322
+#: includes/class-rss-importer.php:321
 msgid "Failed to schedule the RSS feed."
 msgstr ""
 
-#: includes/class-rss-importer.php:352
-#: includes/class-rss-importer.php:462
-#: includes/class-rss-importer.php:482
+#: includes/class-rss-importer.php:354
+#: includes/class-rss-importer.php:460
+#: includes/class-rss-importer.php:480
 msgid "Feed not found."
 msgstr ""
 
 #: includes/class-rss-importer.php:401
-#: includes/class-rss-importer.php:513
+#: includes/class-rss-importer.php:510
 msgid "Failed to resume the RSS feed."
 msgstr ""
 
-#: includes/class-rss-importer.php:424
+#: includes/class-rss-importer.php:422
 msgid "Couldn't update the RSS feed, so it has been paused."
 msgstr ""
 
-#: includes/class-rss-importer.php:431
+#: includes/class-rss-importer.php:429
 msgid "Failed to update the RSS feed."
 msgstr ""
 
-#: includes/class-rss-importer.php:471
+#: includes/class-rss-importer.php:469
 msgid "Resume the RSS feed to import it."
 msgstr ""
 
-#: includes/class-rss-importer.php:489
+#: includes/class-rss-importer.php:487
 msgid "This RSS feed is already importing. Try again in a few minutes."
 msgstr ""
 
-#: includes/class-rss-importer.php:563
-#: includes/class-rss-importer.php:624
+#: includes/class-rss-importer.php:560
+#: includes/class-rss-importer.php:656
 msgid "Every 5 Minutes"
 msgstr ""
 
-#: includes/class-rss-importer.php:567
-#: includes/class-rss-importer.php:625
+#: includes/class-rss-importer.php:564
+#: includes/class-rss-importer.php:657
 msgid "Every 10 Minutes"
 msgstr ""
 
-#: includes/class-rss-importer.php:571
-#: includes/class-rss-importer.php:626
+#: includes/class-rss-importer.php:568
+#: includes/class-rss-importer.php:658
 msgid "Every 30 Minutes"
 msgstr ""
 
-#: includes/class-rss-importer.php:575
+#: includes/class-rss-importer.php:572
 msgid "Once Weekly"
 msgstr ""
 
-#: includes/class-rss-importer.php:627
+#: includes/class-rss-importer.php:659
 msgid "Hourly"
 msgstr ""
 
-#: includes/class-rss-importer.php:628
+#: includes/class-rss-importer.php:660
 msgid "Twice Daily"
 msgstr ""
 
-#: includes/class-rss-importer.php:629
+#: includes/class-rss-importer.php:661
 msgid "Daily"
 msgstr ""
 
-#: includes/class-rss-importer.php:630
+#: includes/class-rss-importer.php:662
 msgid "Weekly"
 msgstr ""
 
-#: includes/class-rss-importer.php:703
+#: includes/class-rss-importer.php:735
 msgid "A valid RSS feed URL is required."
 msgstr ""
 
-#: includes/class-rss-importer.php:707
+#: includes/class-rss-importer.php:739
 msgid "The author set for this feed can no longer publish posts. Edit the feed to choose another author."
 msgstr ""
 
-#: includes/class-rss-importer.php:721
+#: includes/class-rss-importer.php:753
 msgid "Couldn't reach this RSS feed."
 msgstr ""
 
-#: includes/class-rss-importer.php:1040
+#: includes/class-rss-importer.php:1072
 msgid "This address is on a private network, so it can't be imported."
 msgstr ""
 
@@ -836,7 +836,8 @@ msgid "Error"
 msgstr ""
 
 #: dist/index.js:24
-msgid "Edit the feed for options."
+#: dist/index.js:29
+msgid "Use Import Now to try again."
 msgstr ""
 
 #: dist/index.js:24
@@ -858,6 +859,11 @@ msgstr ""
 
 #: dist/index.js:24
 msgid "Next Run"
+msgstr ""
+
+#: dist/index.js:24
+#: dist/index.js:29
+msgid "Import Now"
 msgstr ""
 
 #: dist/index.js:24
@@ -925,10 +931,6 @@ msgstr ""
 
 #: dist/index.js:29
 msgid "Inactive feeds stop importing until you set them back to Active. An import that's already running will finish."
-msgstr ""
-
-#: dist/index.js:29
-msgid "Retry Now"
 msgstr ""
 
 #: dist/index.js:29
