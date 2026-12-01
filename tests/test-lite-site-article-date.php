@@ -13,21 +13,64 @@
 class Test_Lite_Site_Article_Date extends Lite_Site_TestCase {
 
 	/**
-	 * Give the site pretty permalinks and a known date format.
+	 * When the decoy post was published.
+	 */
+	private const DECOY_POST_DATE = '2025-06-15 09:00:00';
+
+	/**
+	 * The decoy post's date as a page would print it.
+	 */
+	private const DECOY_DATE = 'June 15, 2025';
+
+	/**
+	 * The post that stands in the global while another one is rendered.
+	 *
+	 * @var int
+	 */
+	private $decoy_post_id;
+
+	/**
+	 * Give the site pretty permalinks, a known date format and a decoy post.
 	 */
 	public function set_up() {
 		parent::set_up();
 		$this->set_permalink_structure( '/%postname%/' );
 		update_option( 'date_format', 'F j, Y' );
+
+		$this->decoy_post_id = self::factory()->post->create(
+			[
+				'post_status' => 'publish',
+				'post_title'  => 'Another story',
+				'post_date'   => self::DECOY_POST_DATE,
+			]
+		);
+	}
+
+	/**
+	 * Leave the global post as it was found.
+	 */
+	public function tear_down() {
+		unset( $GLOBALS['post'] );
+		parent::tear_down();
 	}
 
 	/**
 	 * Render the lite single template for a post.
 	 *
+	 * The global post is pointed at a different post first. Nothing in the
+	 * plugin sets that global, so without this the broken version of the
+	 * template prints no date at all, and the tests would pass on the absence
+	 * of a date rather than on the presence of the right one. On a real
+	 * request the global holds the first post of the main query, which is
+	 * where the date of an unrelated article came from.
+	 *
 	 * @param int $post_id The post ID.
 	 * @return string The rendered page.
 	 */
 	private function render_lite_article( $post_id ) {
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Stands in for what WordPress leaves here on a real request.
+		$GLOBALS['post'] = get_post( $this->decoy_post_id );
+
 		set_query_var( 'lite_path', get_post_field( 'post_name', $post_id ) );
 
 		ob_start();
@@ -37,7 +80,8 @@ class Test_Lite_Site_Article_Date extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * The article shows the date it was published, not the date it is read.
+	 * The article shows the date it was published, not the date of the post
+	 * sitting in the global.
 	 */
 	public function test_an_article_shows_its_own_publish_date() {
 		$post_id = self::factory()->post->create(
@@ -52,7 +96,7 @@ class Test_Lite_Site_Article_Date extends Lite_Site_TestCase {
 		$html = $this->render_lite_article( $post_id );
 
 		$this->assertStringContainsString( 'April 2, 2025', $html, 'The publish date should show.' );
-		$this->assertStringNotContainsString( gmdate( 'F j, Y' ), $html, 'Today\'s date should not show.' );
+		$this->assertStringNotContainsString( self::DECOY_DATE, $html, 'The date of the post in the global should not show.' );
 	}
 
 	/**
@@ -81,5 +125,6 @@ class Test_Lite_Site_Article_Date extends Lite_Site_TestCase {
 		$this->assertStringContainsString( 'March 28, 2025', $older_html, 'The older article keeps its date.' );
 		$this->assertStringNotContainsString( 'April 10, 2025', $older_html, 'The older article does not borrow the other date.' );
 		$this->assertStringContainsString( 'April 10, 2025', $newer_html, 'The newer article keeps its date.' );
+		$this->assertStringNotContainsString( 'March 28, 2025', $newer_html, 'The newer article does not carry over the date of the render before it.' );
 	}
 }
