@@ -896,13 +896,17 @@ class RSS_Importer {
 	/**
 	 * Run the RSS import for a given RSS feed URL.
 	 *
-	 * Iterates feed items newest-first, importing each as a WordPress post.
-	 * Stops on first duplicate. Also stops if approaching the PHP
-	 * max_execution_time to avoid a fatal timeout.
+	 * Iterates feed items newest-first, importing each as a WordPress post. An
+	 * item already imported, or deleted for good, is counted and skipped; the
+	 * run continues rather than stopping at the first one. It does stop on the
+	 * per-run item limit, and if approaching the PHP max_execution_time to
+	 * avoid a fatal timeout.
 	 *
 	 * @param string $feed_url  The RSS feed URL to import from.
 	 * @param int    $author_id WordPress user ID to assign as post author.
-	 * @return array|\WP_Error Array with 'imported', 'failed' and 'up_to_date' keys (plus 'empty' for a feed with no items), or WP_Error on failure.
+	 * @return array|\WP_Error Array with 'imported', 'failed', 'up_to_date' and
+	 *                         'previously_deleted' keys (plus 'empty' for a feed
+	 *                         with no items), or WP_Error on failure.
 	 */
 	public static function run_import( $feed_url, $author_id = 0 ) {
 		if ( empty( $feed_url ) || ! self::is_safe_url( $feed_url ) ) {
@@ -933,10 +937,11 @@ class RSS_Importer {
 
 			if ( empty( $items ) ) {
 				return [
-					'imported'   => 0,
-					'failed'     => 0,
-					'up_to_date' => true,
-					'empty'      => true,
+					'imported'           => 0,
+					'failed'             => 0,
+					'up_to_date'         => true,
+					'previously_deleted' => 0,
+					'empty'              => true,
 				];
 			}
 
