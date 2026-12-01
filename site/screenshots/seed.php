@@ -869,7 +869,7 @@ function newspack_ls_screenshots_seed_posts( $posts, $users, $media ) {
 /**
  * Stores the RSS feeds with the results of their last runs, and schedules the
  * active ones. The feeds point at made-up hosts, and the fakes plugin answers
- * their scheduled runs and Retry Now for them, so nothing is fetched.
+ * their scheduled runs and Import Now for them, so nothing is fetched.
  *
  * @param array $feeds Feeds from content.json.
  * @param array $users User IDs by login.

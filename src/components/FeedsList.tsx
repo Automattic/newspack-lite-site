@@ -22,8 +22,10 @@ import { DEFAULT_VIEW, FEED_FIELDS } from '../utils/feeds-dataview';
  * Renders the scheduled RSS feeds table with sortable columns.
  *
  * Each row has Edit and Delete buttons, the feed URL opens the editor, and Delete also works on several selected rows.
+ * An active feed can also be imported from the row, which is the only way to pull a feed in before its next scheduled
+ * run.
  */
-export const FeedsList = ( { feeds, onEdit, onDelete, countLabel }: FeedsListProps & { countLabel?: CountLabel } ) => {
+export const FeedsList = ( { feeds, onEdit, onDelete, onImport, isImporting, countLabel }: FeedsListProps & { countLabel?: CountLabel } ) => {
 	const [ view, setView ] = useState< View >( DEFAULT_VIEW );
 
 	const actions: Action< Feed >[] = useMemo(
@@ -33,6 +35,17 @@ export const FeedsList = ( { feeds, onEdit, onDelete, countLabel }: FeedsListPro
 				label: __( 'Edit', 'newspack-lite-site' ),
 				isPrimary: true,
 				callback: ( items: Feed[] ) => onEdit( items[ 0 ] ),
+			},
+			{
+				id: 'import-feed',
+				label: __( 'Import Now', 'newspack-lite-site' ),
+				isEligible: ( item: Feed ) => 'active' === item.status,
+				callback: ( items: Feed[] ) => {
+					if ( isImporting ) {
+						return;
+					}
+					onImport( items[ 0 ].id );
+				},
 			},
 			{
 				id: 'delete-feed',
@@ -54,7 +67,7 @@ export const FeedsList = ( { feeds, onEdit, onDelete, countLabel }: FeedsListPro
 				),
 			},
 		],
-		[ onEdit, onDelete ]
+		[ onEdit, onDelete, onImport, isImporting ]
 	);
 
 	const { data: processedData, paginationInfo } = useMemo( () => filterSortAndPaginate( feeds, view, FEED_FIELDS ), [ feeds, view ] );
