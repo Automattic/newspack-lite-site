@@ -77,6 +77,8 @@ Each active feed has its own recurring WP-Cron event on the hook `newspack_lite_
 
 While a feed imports, a transient named `nls_rss_importing_` plus the feed ID holds a lock for up to 5 minutes, so two runs can't overlap.
 
+An import skips an item it has seen before by looking up its GUID. Permanently deleting an entry takes its `_rss_import_guid` meta with it, so the GUID is kept in a second option, `newspack_lite_site_rss_deleted_guids`, stored as `[ <feed ID> => [ <GUID> => true ] ]` and not autoloaded. The import treats those GUIDs as already imported, so the item does not come back. Each feed keeps up to 500 of them, dropping the oldest first, and deleting a feed drops its whole record. Trashing an entry records nothing, because a trashed post keeps its meta.
+
 Feeds are managed through the REST API in the `newspack-lite-site/v1` namespace, under `/rss-feeds`. They need the `manage_options` capability.
 
 ## Caches
@@ -125,11 +127,12 @@ Deactivating or deleting the plugin leaves its data in place. Lite Site has no u
    wp cron event delete newspack_lite_site_rss_import
    ```
 
-4. Delete the four options.
+4. Delete the five options.
 
    ```bash
    wp option delete newspack_lite_site_settings
    wp option delete newspack_lite_site_rss_importer
+   wp option delete newspack_lite_site_rss_deleted_guids
    wp option delete newspack_lite_site_was_enabled
    wp option delete newspack_lite_site_page_cache_generation
    ```

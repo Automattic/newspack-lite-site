@@ -28,6 +28,13 @@ class RSS_Importer {
 	const FEEDS_OPTION_NAME = 'newspack_lite_site_rss_importer';
 
 	/**
+	 * The option name for the GUIDs of entries deleted for good, keyed by feed
+	 * ID. Kept apart from the feed configurations so that saving a feed from
+	 * the admin screens cannot drop it.
+	 */
+	const DELETED_GUIDS_OPTION_NAME = 'newspack_lite_site_rss_deleted_guids';
+
+	/**
 	 * Transient key prefix for per-RSS-feed import locks.
 	 */
 	const LOCK_PREFIX = 'nls_rss_importing_';
@@ -49,12 +56,22 @@ class RSS_Importer {
 	const MAX_ITEMS_PER_RUN = 50;
 
 	/**
+	 * How many deleted GUIDs to remember for each feed.
+	 *
+	 * A feed carries a few dozen items, so this holds many times a feed's
+	 * length. Past the cap the oldest GUID is forgotten, and an item still in
+	 * the feed by then would be imported again.
+	 */
+	const MAX_DELETED_GUIDS_PER_FEED = 500;
+
+	/**
 	 * Initialize the importer functionality.
 	 */
 	public static function init() {
 		add_action( self::CRON_HOOK, [ __CLASS__, 'run_scheduled_import' ] );
 		add_filter( 'cron_schedules', [ __CLASS__, 'register_cron_intervals' ] ); // phpcs:ignore WordPress.WP.CronInterval.CronSchedulesInterval
 		add_action( 'rest_api_init', [ __CLASS__, 'register_rest_routes' ] );
+		add_action( 'before_delete_post', [ __CLASS__, 'remember_deleted_entry' ], 10, 2 );
 	}
 
 	/**
@@ -515,6 +532,7 @@ class RSS_Importer {
 
 			case 'delete':
 				wp_clear_scheduled_hook( self::CRON_HOOK, [ $feed_id ] );
+				self::forget_deleted_guids( $feed_id );
 				unset( $feeds[ $feed_id ] );
 				break;
 		}
@@ -538,6 +556,7 @@ class RSS_Importer {
 		foreach ( (array) $request->get_param( 'ids' ) as $feed_id ) {
 			if ( isset( $feeds[ $feed_id ] ) ) {
 				wp_clear_scheduled_hook( self::CRON_HOOK, [ $feed_id ] );
+				self::forget_deleted_guids( $feed_id );
 				unset( $feeds[ $feed_id ] );
 			}
 		}
@@ -599,6 +618,117 @@ class RSS_Importer {
 	 */
 	private static function save_feeds( $feeds ) {
 		update_option( self::FEEDS_OPTION_NAME, [ 'feeds' => $feeds ] );
+	}
+
+	/**
+	 * Get the remembered GUIDs of deleted entries, keyed by feed ID.
+	 *
+	 * @return array<string, array<string, true>> Deleted GUIDs per feed ID.
+	 */
+	private static function get_deleted_guids() {
+		$option = get_option( self::DELETED_GUIDS_OPTION_NAME, [] );
+		return is_array( $option ) ? $option : [];
+	}
+
+	/**
+	 * Persist the remembered GUIDs of deleted entries.
+	 *
+	 * Stored without autoload: only an import and a feed deletion read it.
+	 *
+	 * @param array<string, array<string, true>> $deleted Deleted GUIDs per feed ID.
+	 */
+	private static function save_deleted_guids( array $deleted ) {
+		update_option( self::DELETED_GUIDS_OPTION_NAME, $deleted, false );
+	}
+
+	/**
+	 * Get the remembered GUIDs of entries deleted from one feed.
+	 *
+	 * @param string $feed_url The RSS feed URL.
+	 * @return array<string, true> Map of deleted GUIDs.
+	 */
+	private static function get_deleted_guids_for_feed( $feed_url ) {
+		$deleted = self::get_deleted_guids();
+		$feed_id = self::get_feed_id( $feed_url );
+
+		return $deleted[ $feed_id ] ?? [];
+	}
+
+	/**
+	 * Drop a feed's remembered GUIDs.
+	 *
+	 * Called when the feed itself is removed, so the record does not outlive
+	 * what it describes. Adding the same feed back imports it afresh.
+	 *
+	 * @param string $feed_id The feed ID.
+	 */
+	private static function forget_deleted_guids( $feed_id ) {
+		$deleted = self::get_deleted_guids();
+
+		if ( ! isset( $deleted[ $feed_id ] ) ) {
+			return;
+		}
+
+		unset( $deleted[ $feed_id ] );
+
+		self::save_deleted_guids( $deleted );
+	}
+
+	/**
+	 * Remember an imported entry's GUID as it is deleted for good.
+	 *
+	 * Deduplication reads the GUIDs off the entries that still exist, and
+	 * permanent deletion takes the post meta with the post. Without this the
+	 * feed item looks new on the next run and comes back published, which
+	 * reads as the deletion not having worked. Trashing an entry needs no
+	 * record, since a trashed post still carries its meta.
+	 *
+	 * Hooked to `before_delete_post`, the last point at which the GUID and the
+	 * feed it came from can still be read.
+	 *
+	 * @param int           $post_id The post about to be deleted.
+	 * @param \WP_Post|null $post    The post object, when WordPress passes it.
+	 */
+	public static function remember_deleted_entry( $post_id, $post = null ) {
+		if ( ! $post instanceof \WP_Post ) {
+			$post = get_post( $post_id );
+		}
+
+		if ( ! $post || Post_Type::POST_TYPE !== $post->post_type ) {
+			return;
+		}
+
+		$guid     = get_post_meta( $post_id, '_rss_import_guid', true );
+		$feed_url = get_post_meta( $post_id, '_rss_import_feed_url', true );
+
+		// An entry with no feed recorded cannot be attributed to one, so there
+		// is nowhere to keep its GUID.
+		if ( empty( $guid ) || empty( $feed_url ) ) {
+			return;
+		}
+
+		$feed_id = self::get_feed_id( $feed_url );
+
+		// A feed that is no longer configured will never import again, so
+		// remembering its items would leave a record nothing reads.
+		if ( ! isset( self::get_feeds()[ $feed_id ] ) ) {
+			return;
+		}
+
+		$deleted = self::get_deleted_guids();
+		$known   = $deleted[ $feed_id ] ?? [];
+
+		// Re-add at the end so the cap below drops the oldest first.
+		unset( $known[ $guid ] );
+		$known[ $guid ] = true;
+
+		if ( count( $known ) > self::MAX_DELETED_GUIDS_PER_FEED ) {
+			$known = array_slice( $known, -self::MAX_DELETED_GUIDS_PER_FEED, null, true );
+		}
+
+		$deleted[ $feed_id ] = $known;
+
+		self::save_deleted_guids( $deleted );
 	}
 
 	/**
@@ -778,7 +908,7 @@ class RSS_Importer {
 					break;
 				}
 
-				$existing_guids = self::get_existing_guids( $batch );
+				$existing_guids = self::get_existing_guids( $batch, $feed_url );
 
 				foreach ( $batch as $item ) {
 					if ( $imported >= self::MAX_ITEMS_PER_RUN ) {
@@ -841,10 +971,14 @@ class RSS_Importer {
 	/**
 	 * Fetch the set of already-imported GUIDs for a batch of RSS feed items.
 	 *
-	 * @param \SimplePie_Item[] $items Batch of RSS feed items to check.
+	 * Counts an entry that was deleted for good as existing, so the item is not
+	 * imported again. See remember_deleted_entry().
+	 *
+	 * @param \SimplePie_Item[] $items    Batch of RSS feed items to check.
+	 * @param string            $feed_url The RSS feed the batch came from.
 	 * @return array<string, true> Map of existing GUIDs.
 	 */
-	private static function get_existing_guids( array $items ): array {
+	private static function get_existing_guids( array $items, $feed_url = '' ): array {
 		$guids = array_values(
 			array_map( fn( $item ) => self::get_item_guid( $item ), $items )
 		);
@@ -875,6 +1009,16 @@ class RSS_Importer {
 			$guid = get_post_meta( $post->ID, '_rss_import_guid', true );
 			if ( $guid ) {
 				$existing_guids[ $guid ] = true;
+			}
+		}
+
+		if ( ! empty( $feed_url ) ) {
+			$deleted = self::get_deleted_guids_for_feed( $feed_url );
+
+			foreach ( $guids as $guid ) {
+				if ( isset( $deleted[ $guid ] ) ) {
+					$existing_guids[ $guid ] = true;
+				}
 			}
 		}
 
