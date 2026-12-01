@@ -81,6 +81,7 @@ class Lite_Site {
 		'lite-image-caption',
 		'lite-image-load-btn',
 		'lite-table-scroll',
+		'lite-site-external',
 	];
 
 	/**
@@ -1251,8 +1252,8 @@ class Lite_Site {
 	 * The page renders as a signed-out reader sees it whether or not this
 	 * visit stores it, so signing in can't change it, as Newspack's block
 	 * visibility rules otherwise would, and a reader signed in without a
-	 * session cookie can't store their own view. The template's not-found
-	 * exit ends the request without restoring the reader.
+	 * session cookie can't store their own view. The not-found template returns
+	 * rather than exiting, so the reader is restored either way.
 	 *
 	 * @param string $cache_key Transient key from get_page_cache_key(), or an empty string to store nothing.
 	 * @return string The page HTML.
@@ -2580,7 +2581,7 @@ class Lite_Site {
 	 */
 	private static function unwrap_atomic_elements( string $html ): string {
 		return self::or_original(
-			preg_replace( '/<\/?(?:title|textarea|iframe|xmp|noembed|noframes)\b[^>]*>/i', '', $html ),
+			preg_replace( '/<\/?(?:title|textarea|iframe|xmp|noembed|noframes|script|style)\b[^>]*>/i', '', $html ),
 			$html
 		);
 	}
@@ -2600,6 +2601,16 @@ class Lite_Site {
 	 *
 	 * @param string $html Post content.
 	 * @return string Content with the reserved classes cleared.
+	 */
+	public static function sanitize_fragment( string $html ): string {
+		return wp_kses_post( self::strip_reserved_classes( $html ) );
+	}
+
+	/**
+	 * Remove this plugin's own control classes from incoming content.
+	 *
+	 * @param string $html HTML to clean.
+	 * @return string The HTML, with this plugin's control classes gone.
 	 */
 	private static function strip_reserved_classes( string $html ): string {
 		// Gate on something that cannot be written any other way. A class
@@ -2630,21 +2641,30 @@ class Lite_Site {
 		// processor that kses later treats as real markup. Either way a
 		// reserved name can still be in the string. The walk above is what
 		// catches a name spelled with character references, which this cannot
-		// see; this is what catches the markup the walk never reached. Nothing
-		// legitimate carries these names yet, since the passes that add them
-		// run after this one, so removing what is left costs nothing.
-		foreach ( self::RESERVED_CLASSES as $class ) {
-			if ( false === stripos( $html, $class ) ) {
-				continue;
-			}
+		// see; this is what catches the markup the walk never reached.
+		//
+		// Only class attribute values are touched. The names are ordinary
+		// words, and sweeping the whole document for them cut them out of
+		// prose and out of any address that happened to contain one.
+		return self::or_original(
+			preg_replace_callback(
+				'/\bclass\s*=\s*("[^"]*"|\'[^\']*\'|[^\s>]+)/i',
+				static function ( $matches ) {
+					$value = $matches[1];
 
-			$html = self::or_original(
-				preg_replace( '/' . preg_quote( $class, '/' ) . '/i', '', $html ),
+					foreach ( self::RESERVED_CLASSES as $class ) {
+						$value = self::or_original(
+							preg_replace( '/' . preg_quote( $class, '/' ) . '/i', '', $value ),
+							$value
+						);
+					}
+
+					return 'class=' . $value;
+				},
 				$html
-			);
-		}
-
-		return $html;
+			),
+			$html
+		);
 	}
 
 	/**

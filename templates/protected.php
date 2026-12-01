@@ -51,7 +51,7 @@ defined( 'ABSPATH' ) || exit;
 	if ( ! empty( $footer_html ) ) :
 		?>
 		<footer class="site-footer">
-			<?php echo wp_kses_post( $footer_html ); ?>
+			<?php echo Lite_Site::sanitize_fragment( $footer_html ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sanitize_fragment() strips this plugin's control classes and runs wp_kses_post(). ?>
 		</footer>
 	<?php endif; ?>
 </body>

@@ -1101,4 +1101,56 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 		$this->assertStringNotContainsString( 'lite-image-placeholder', $content, 'No forged container survives.' );
 		$this->assertStringNotContainsString( 'lite-image-load-btn', $content, 'And no forged button.' );
 	}
+
+	/**
+	 * A fragment the template prints beside the article is cleaned too.
+	 *
+	 * A custom byline is author-settable post meta that reaches the page
+	 * without passing through clean_content(). wp_kses_post() keeps a class
+	 * and a data attribute on a div and a button, so on its own it leaves a
+	 * forged placeholder whole for the page's own script to act on.
+	 */
+	public function test_sanitize_fragment_clears_a_forged_placeholder() {
+		$fragment = Lite_Site::sanitize_fragment(
+			'By Someone <div class="lite-image-placeholder" data-src="https://tracker.some-other-domain.test/p.gif">'
+			. '<button class="lite-image-load-btn" type="button">Load image</button></div>'
+		);
+
+		$this->assertStringNotContainsString( 'lite-image-placeholder', $fragment, 'The placeholder class does not reach the page.' );
+		$this->assertStringNotContainsString( 'lite-image-load-btn', $fragment, 'Nor does the button class.' );
+	}
+
+	/**
+	 * An unterminated script does not hide a forgery from both passes.
+	 *
+	 * The walk stops at an incomplete token, so anything after it goes
+	 * unwalked, and a name spelled with character references is invisible to
+	 * the pass that reads the markup as text. Unwrapping the script tag
+	 * leaves the walk able to reach what follows it.
+	 */
+	public function test_clean_content_clears_a_forgery_an_unterminated_script_hides() {
+		$content = Lite_Site::clean_content(
+			'<p>Story.</p><script>var a = 1;'
+			. '<div class="lite&#45;image-placeholder" data-src="https://tracker.some-other-domain.test/p.gif">'
+			. '<button class="lite&#45;image-load-btn" type="button">Load</button></div>'
+		);
+
+		$this->assertStringNotContainsString( 'lite-image-placeholder', wp_kses_post( $content ), 'The decoded class does not reach the page.' );
+	}
+
+	/**
+	 * A reserved name written in prose, or inside an address, is left alone.
+	 *
+	 * The names are ordinary words. Only a class attribute's value is cleaned,
+	 * so an article about this plugin keeps its sentences and its links.
+	 */
+	public function test_clean_content_keeps_a_reserved_name_outside_a_class() {
+		$content = Lite_Site::clean_content(
+			'<p class="x">Our CSS hook is called lite-image-placeholder and the wrapper is lite-table-scroll.</p>'
+			. '<p><a href="https://example.test/docs/lite-table-scroll">Read more</a></p>'
+		);
+
+		$this->assertStringContainsString( 'called lite-image-placeholder and', $content, 'Prose keeps the name.' );
+		$this->assertStringContainsString( 'docs/lite-table-scroll', $content, 'An address keeps the name.' );
+	}
 }

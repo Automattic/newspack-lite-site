@@ -63,7 +63,7 @@ if ( $is_liveblog ) {
 			<h1><?php echo esc_html( $current_post->post_title ); ?></h1>
 			<div class="meta">
 				<div class="authors">
-					<?php echo wp_kses_post( Lite_Site::get_authors( $current_post ) ); ?>
+					<?php echo Lite_Site::sanitize_fragment( Lite_Site::get_authors( $current_post ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sanitize_fragment() strips this plugin's control classes and runs wp_kses_post(). ?>
 				</div>
 				<div class="date">
 					<?php echo esc_html( get_the_date( '', $current_post ) ); ?>
@@ -122,7 +122,7 @@ if ( $is_liveblog ) {
 		?>
 		<hr class="separator">
 		<footer class="site-footer">
-			<?php echo wp_kses_post( $footer_html ); ?>
+			<?php echo Lite_Site::sanitize_fragment( $footer_html ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sanitize_fragment() strips this plugin's control classes and runs wp_kses_post(). ?>
 		</footer>
 	<?php endif; ?>
 
