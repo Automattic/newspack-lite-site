@@ -249,6 +249,169 @@ class Lite_Site {
 		$settings = self::get_settings();
 		return ! empty( $settings['excluded_tags'] ) ? array_map( 'intval', $settings['excluded_tags'] ) : [];
 	}
+	/**
+	 * Get the query arguments every lite listing query shares.
+	 *
+	 * Paging and ordering are left to the caller, so the sticky query and the
+	 * query for the rest of the listing filter on exactly the same rules.
+	 *
+	 * `suppress_filters` is set because `get_posts()` turns the `posts_*`
+	 * filters off by default and `WP_Query` leaves them on. Without it, a post
+	 * another plugin filters out of the listing comes back when it is sticky.
+	 *
+	 * @return array Query arguments, without paging.
+	 */
+	private static function get_archive_query_args(): array {
+		$args = [
+			'post_type'           => [ 'post', Post_Type::POST_TYPE ],
+			'post_status'         => 'publish',
+			'has_password'        => false,
+			'ignore_sticky_posts' => true,
+			'suppress_filters'    => false,
+		];
+
+		$categories = self::get_categories();
+		if ( ! empty( $categories ) ) {
+			$args['category__in'] = $categories;
+		}
+		$tags = self::get_tags();
+		if ( ! empty( $tags ) ) {
+			$args['tag__in'] = $tags;
+		}
+		$excluded_categories = self::get_excluded_categories();
+		if ( ! empty( $excluded_categories ) ) {
+			$args['category__not_in'] = $excluded_categories;
+		}
+		$excluded_tags = self::get_excluded_tags();
+		if ( ! empty( $excluded_tags ) ) {
+			$args['tag__not_in'] = $excluded_tags;
+		}
+
+		return $args;
+	}
+
+	/**
+	 * Get the sticky posts that belong in the lite listing, newest first.
+	 *
+	 * The site's sticky posts are filtered on the listing's own rules, so a
+	 * sticky post in an excluded category is not sticky here: it is absent,
+	 * the same as any other excluded post.
+	 *
+	 * @return int[] Sticky post IDs, newest first.
+	 */
+	private static function get_archive_sticky_ids(): array {
+		$sticky = array_filter( array_map( 'intval', (array) get_option( 'sticky_posts', [] ) ) );
+
+		if ( empty( $sticky ) ) {
+			return [];
+		}
+
+		return array_map(
+			'intval',
+			get_posts(
+				array_merge(
+					self::get_archive_query_args(),
+					[
+						'post__in'       => $sticky,
+						'posts_per_page' => count( $sticky ),
+						'orderby'        => 'date',
+						'order'          => 'DESC',
+						'fields'         => 'ids',
+					]
+				)
+			)
+		);
+	}
+
+	/**
+	 * Get one page of the lite listing, sticky posts first.
+	 *
+	 * WP_Query's own sticky handling is built for a site's main query: it
+	 * pulls the sticky posts in ahead of the posts it was asked for, outside
+	 * the category and tag filters and outside the page window. On a lite
+	 * listing that shows a post the publisher excluded, and shows a sticky
+	 * post twice on the same page, so the order is built here instead.
+	 *
+	 * The sticky posts hold the front of the whole listing, which is where a
+	 * reader expects them in an emergency, and the rest of the listing
+	 * follows in date order. Every post appears once, and a page holds
+	 * exactly as many posts as the publisher asked for.
+	 *
+	 * @param int $page Page number, 1 for the first page.
+	 * @return array{posts: \WP_Post[], total_pages: int} The page's posts and the number of pages.
+	 */
+	public static function get_archive_page( int $page ): array {
+		// The reading setting this falls back to can hold zero or -1, which
+		// would turn the slice below into a negative length and the page
+		// count into a division by zero.
+		$per_page = max( 1, self::get_posts_per_page() );
+
+		// The page number comes from the URL, where the rewrite rule puts no
+		// ceiling on the digits. Past the page below, the offset stops being a
+		// whole number, and array_slice() refuses a float outright. Cap it at
+		// the last page whose offset still fits, so an absurd page answers
+		// empty the way any other page past the end does.
+		$page = min( max( 1, $page ), intdiv( PHP_INT_MAX, $per_page ) );
+
+		$base = self::get_archive_query_args();
+
+		$sticky_ids   = self::get_archive_sticky_ids();
+		$sticky_total = count( $sticky_ids );
+		$offset       = ( $page - 1 ) * $per_page;
+
+		// The slice of the sticky run this page shows. Past the sticky run
+		// this is empty and the page is filled from the rest of the listing.
+		$posts        = [];
+		$sticky_slice = array_slice( $sticky_ids, $offset, $per_page );
+
+		if ( ! empty( $sticky_slice ) ) {
+			$posts = get_posts(
+				array_merge(
+					$base,
+					[
+						'post__in'       => $sticky_slice,
+						'posts_per_page' => count( $sticky_slice ),
+						'orderby'        => 'post__in',
+					]
+				)
+			);
+		}
+
+		$wanted = $per_page - count( $posts );
+
+		if ( ! empty( $sticky_ids ) ) {
+			// The list holds the site's sticky posts, a handful at most, and it
+			// is what keeps a sticky post from showing up a second time further
+			// down the listing.
+			$base['post__not_in'] = $sticky_ids; // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- Bounded by the number of sticky posts, as explained above.
+		}
+
+		// A page filled by sticky posts alone still needs the count of what
+		// follows, so this query runs either way and its posts are dropped
+		// when the page has no room left for them.
+		$rest = new \WP_Query(
+			array_merge(
+				$base,
+				[
+					'posts_per_page' => max( 1, $wanted ),
+					'offset'         => max( 0, $offset - $sticky_total ),
+					'orderby'        => 'date',
+					'order'          => 'DESC',
+				]
+			)
+		);
+
+		if ( $wanted > 0 ) {
+			$posts = array_merge( $posts, $rest->posts );
+		}
+
+		$total = $sticky_total + (int) $rest->found_posts;
+
+		return [
+			'posts'       => $posts,
+			'total_pages' => max( 1, (int) ceil( $total / $per_page ) ),
+		];
+	}
 
 	/**
 	 * Get whether external links should open in a new tab.
