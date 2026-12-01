@@ -392,6 +392,27 @@ class Test_Lite_Site_Cached_Page extends Lite_Site_TestCase {
 	}
 
 	/**
+	 * A stored copy is not served for a restricted post, even when the request
+	 * overrides `lite_path` from the query string. That var is public, so it
+	 * can name a different post than the one the cache key is built from, and
+	 * the decision has to follow the key.
+	 */
+	public function test_a_query_string_cannot_win_a_cached_page_for_a_restricted_post() {
+		$this->make_request( 'GET', '/lite/a-story' );
+		set_transient( $this->cache_key, 'STORED BEFORE THE RESTRICTION', 15 * MINUTE_IN_SECONDS );
+
+		add_filter( 'newspack_post_has_restrictions', '__return_true' );
+
+		$GLOBALS['wp']->request = 'lite/a-story';
+		set_query_var( 'lite_path', 'no-such-story' );
+
+		$this->assertFalse(
+			$this->invoke_private( '\Newspack_Lite_Site\Lite_Site', 'cached_page_may_be_served' ),
+			'A stored page is not served when the routed path belongs to a restricted post.'
+		);
+	}
+
+	/**
 	 * A post carrying a restriction for anyone is rendered fresh every time.
 	 * The key is the address alone, so a stored copy would outlive the
 	 * restriction being applied or lifted.

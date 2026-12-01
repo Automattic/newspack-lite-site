@@ -1179,8 +1179,7 @@ class Lite_Site {
 		// Settled before the cache is consulted, not just before it is filled:
 		// a post can start carrying a restriction after its page was stored,
 		// and the stored copy would otherwise be served until it expires.
-		$post_id   = self::request_post_id();
-		$cacheable = ! $post_id || self::is_post_page_cacheable( $post_id );
+		$cacheable = self::cached_page_may_be_served();
 
 		$cache_key = self::get_request_page_cache_key();
 
@@ -1894,6 +1893,41 @@ class Lite_Site {
 	private static function request_post_id(): int {
 		$path = get_query_var( 'lite_path' );
 		return is_string( $path ) && '' !== $path ? self::lookup_post_id( $path ) : 0;
+	}
+
+	/**
+	 * The ID of the post the routed path belongs to.
+	 *
+	 * Read from the path WordPress routed, not from the `lite_path` query
+	 * var. That var is public, so a request can override it from the query
+	 * string, while the page cache key is built from the routed path. A
+	 * decision about a stored page has to be made about the page the key
+	 * names, or `?lite_path=missing` would unlock a stored page for an
+	 * address whose post is restricted.
+	 *
+	 * @return int The post ID, or 0 when the routed path is not an article's.
+	 */
+	private static function routed_post_id(): int {
+		global $wp;
+
+		$routed = isset( $wp->request ) ? trim( (string) $wp->request, '/' ) : '';
+		$prefix = trim( self::get_url_base(), '/' ) . '/';
+
+		if ( '' === $routed || 0 !== strpos( $routed, $prefix ) ) {
+			return 0;
+		}
+
+		return self::lookup_post_id( substr( $routed, strlen( $prefix ) ) );
+	}
+
+	/**
+	 * Whether a page stored for this request's address may be served.
+	 *
+	 * @return bool
+	 */
+	private static function cached_page_may_be_served(): bool {
+		$post_id = self::routed_post_id();
+		return ! $post_id || self::is_post_page_cacheable( $post_id );
 	}
 
 	/**
