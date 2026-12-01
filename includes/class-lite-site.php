@@ -1179,18 +1179,17 @@ class Lite_Site {
 		$cache_key = self::get_request_page_cache_key();
 		$cached    = self::stored_page_to_serve( $cache_key );
 
-		if ( false !== $cached ) {
+		if ( is_string( $cached ) ) {
 			echo $cached; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Output is fully escaped at the template level.
 			exit;
 		}
 
-		if ( ! self::cached_page_may_be_served() ) {
-			// What keeps the page out of the transient has to keep it out of
-			// any page cache sitting in front of the site as well.
-			if ( function_exists( 'batcache_cancel' ) ) {
-				batcache_cancel();
-			}
-			nocache_headers();
+		if ( null === $cached ) {
+			// A restriction that keeps the page out of the transient has to
+			// keep it out of any page cache in front of the site as well. The
+			// other reasons can_fill_page_cache() refuses a request are ones
+			// Batcache skips on its own, so they are not mirrored here.
+			self::forbid_page_caches();
 		}
 
 		echo self::cache_single_page( $cache_key ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Output is fully escaped at the template level.
@@ -1362,6 +1361,16 @@ class Lite_Site {
 	 * it rendered fine. The archive itself is not stored: the page cache holds
 	 * single pages only.
 	 *
+	 * No no-store headers are sent here, unlike a single page, and that rests
+	 * on a convention worth stating. The listing is filtered for the reader at
+	 * hand, so it can differ between readers, and a cache in front of the site
+	 * keys it by address alone. What keeps those renders apart is that every
+	 * way a reader is let past a restriction carries a cookie whose name
+	 * begins with `wp`, which such a cache skips. A restriction answered from
+	 * anything else in the request, such as an address or a header, would
+	 * break that, and this page would then need the same refusal a single page
+	 * gets.
+	 *
 	 * @return string The page HTML.
 	 */
 	public static function render_archive_page(): string {
@@ -1450,7 +1459,7 @@ class Lite_Site {
 		// the key is built from and the same one the decision on the way in
 		// uses, so the two cannot drift apart.
 		$post_id = self::routed_post_id();
-		if ( $post_id && ! self::is_post_page_cacheable( $post_id ) ) {
+		if ( null === $post_id || ( $post_id && ! self::is_post_page_cacheable( $post_id ) ) ) {
 			return false;
 		}
 
@@ -1901,16 +1910,27 @@ class Lite_Site {
 	 * names, or `?lite_path=missing` would unlock a stored page for an
 	 * address whose post is restricted.
 	 *
-	 * @return int The post ID, or 0 when the routed path is not an article's.
+	 * @return int|null The post ID; 0 when no path was routed or none is at it; null when a path was routed that the post cannot be named from.
 	 */
-	private static function routed_post_id(): int {
+	private static function routed_post_id(): ?int {
 		global $wp;
 
 		$routed = isset( $wp->request ) ? trim( (string) $wp->request, '/' ) : '';
+
+		if ( '' === $routed ) {
+			return 0;
+		}
+
 		$prefix = trim( self::get_url_base(), '/' ) . '/';
 
-		if ( '' === $routed || 0 !== strpos( $routed, $prefix ) ) {
-			return 0;
+		if ( 0 !== strpos( $routed, $prefix ) ) {
+			// A rewrite rule matches the decoded path while `$wp->request`
+			// keeps the path as received, so `/%6Cite/a-story` routes a lite
+			// article whose routed path does not carry the base. The post
+			// can't be named from it while the cache key still can, so this
+			// answers "don't know" and both callers refuse. Treating it as
+			// "nothing to restrict" is what would unlock a stored page.
+			return null;
 		}
 
 		return self::lookup_post_id( substr( $routed, strlen( $prefix ) ) );
@@ -1923,7 +1943,33 @@ class Lite_Site {
 	 */
 	private static function cached_page_may_be_served(): bool {
 		$post_id = self::routed_post_id();
+
+		if ( null === $post_id ) {
+			return false;
+		}
+
 		return ! $post_id || self::is_post_page_cacheable( $post_id );
+	}
+
+	/**
+	 * Ask every page cache in front of the site not to keep this response.
+	 *
+	 * Returns what it did so the refusal can be asserted: `batcache_cancel()`
+	 * is not loaded under PHPUnit, and `nocache_headers()` does nothing once
+	 * headers have been sent.
+	 *
+	 * @return bool Whether the response was refused to the caches.
+	 */
+	private static function forbid_page_caches(): bool {
+		if ( function_exists( 'batcache_cancel' ) ) {
+			batcache_cancel();
+		}
+
+		if ( ! headers_sent() ) {
+			nocache_headers();
+		}
+
+		return true;
 	}
 
 	/**
@@ -1934,15 +1980,18 @@ class Lite_Site {
 	 * that page, so a copy made before the restriction would go on being
 	 * served until it expired.
 	 *
+	 * Answers the three outcomes apart, so the caller knows whether a page was
+	 * refused or merely absent without asking again.
+	 *
 	 * @param string $cache_key The request's page cache key.
-	 * @return string|false The stored page, or false when none may be served.
+	 * @return string|false|null The stored page; false when there is none to serve; null when one may not be served for this request.
 	 */
 	private static function stored_page_to_serve( string $cache_key ) {
-		if ( '' === $cache_key || ! self::cached_page_may_be_served() ) {
-			return false;
+		if ( ! self::cached_page_may_be_served() ) {
+			return null;
 		}
 
-		return get_transient( $cache_key );
+		return '' === $cache_key ? false : get_transient( $cache_key );
 	}
 
 	/**

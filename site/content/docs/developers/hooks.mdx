@@ -82,7 +82,7 @@ These two filters belong to the Newspack plugin, which is why their names do not
 
 Asked for the reader a page is built for. When it answers `true`, the post is left out of the listing and its Lite Site address shows "Page not found." in place of the article.
 
-A Lite Site article page is built as a signed-out reader whoever asked for it, because the page is stored and then served to everyone. So this filter is asked as a signed-out reader, and a callback that varies by who is signed in makes no difference here.
+An article page is built as a signed-out reader whoever asked for it, because that page can be stored and served to everyone, so a callback that varies by the signed-in reader does not change it. The listing is built for the reader at hand, so there the same callback does change what is listed. Cookies are not reset either way, so a callback that reads one still varies from request to request.
 
 | Argument | Type | Description |
 | --- | --- | --- |
