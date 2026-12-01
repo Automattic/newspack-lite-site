@@ -1365,8 +1365,9 @@ class Lite_Site {
 	 * on a convention worth stating. The listing is filtered for the reader at
 	 * hand, so it can differ between readers, and a cache in front of the site
 	 * keys it by address alone. What keeps those renders apart is that every
-	 * way a reader is let past a restriction carries a cookie whose name
-	 * begins with `wp`, which such a cache skips. A restriction answered from
+	 * way Newspack lets a reader past a restriction carries a cookie whose
+	 * name begins with `wp`, which such a cache skips, and which is the same
+	 * prefix list can_fill_page_cache() checks. A restriction answered from
 	 * anything else in the request, such as an address or a header, would
 	 * break that, and this page would then need the same refusal a single page
 	 * gets.
@@ -1910,7 +1911,7 @@ class Lite_Site {
 	 * names, or `?lite_path=missing` would unlock a stored page for an
 	 * address whose post is restricted.
 	 *
-	 * @return int|null The post ID; 0 when no path was routed or none is at it; null when a path was routed that the post cannot be named from.
+	 * @return int|null The post ID; 0 when the routed path carries the base but no post is at it; null when the post cannot be named from the routed path, which includes there being none.
 	 */
 	private static function routed_post_id(): ?int {
 		global $wp;
@@ -1918,6 +1919,10 @@ class Lite_Site {
 		$routed = isset( $wp->request ) ? trim( (string) $wp->request, '/' ) : '';
 
 		if ( '' === $routed ) {
+			// No routed path means no key either, since the key is built from
+			// the same string, so there is nothing stored to decide about.
+			// stored_page_to_serve() still refuses the request, because the
+			// query vars can route an article at the site root.
 			return 0;
 		}
 
@@ -1928,8 +1933,11 @@ class Lite_Site {
 			// keeps the path as received, so `/%6Cite/a-story` routes a lite
 			// article whose routed path does not carry the base. The post
 			// can't be named from it while the cache key still can, so this
-			// answers "don't know" and both callers refuse. Treating it as
-			// "nothing to restrict" is what would unlock a stored page.
+			// answers "don't know" and both callers refuse. Reading it as
+			// "nothing to restrict" is what would let a post that carries a
+			// restriction be stored or served. An article asked for the
+			// ordinary way comes through the rewrite rule, so it always
+			// carries the base.
 			return null;
 		}
 
@@ -1938,6 +1946,11 @@ class Lite_Site {
 
 	/**
 	 * Whether a page stored for this request's address may be served.
+	 *
+	 * Refuses when the routed post carries a restriction, and equally when it
+	 * cannot be named from the routed path: the key is built from that path,
+	 * so not knowing which post it names is not a reason to hand over what is
+	 * stored under it.
 	 *
 	 * @return bool
 	 */
@@ -1954,20 +1967,24 @@ class Lite_Site {
 	/**
 	 * Ask every page cache in front of the site not to keep this response.
 	 *
-	 * Returns what it did so the refusal can be asserted: `batcache_cancel()`
-	 * is not loaded under PHPUnit, and `nocache_headers()` does nothing once
-	 * headers have been sent.
+	 * `nocache_headers()` returns early once headers have been sent, and
+	 * nothing in the handler prints before this runs, so a false answer means
+	 * something outside the plugin printed early and the response went out
+	 * cacheable. `batcache_cancel()` still works either way, and is absent
+	 * under PHPUnit, which is why it is guarded.
 	 *
-	 * @return bool Whether the response was refused to the caches.
+	 * @return bool Whether the no-store headers went out.
 	 */
 	private static function forbid_page_caches(): bool {
 		if ( function_exists( 'batcache_cancel' ) ) {
 			batcache_cancel();
 		}
 
-		if ( ! headers_sent() ) {
-			nocache_headers();
+		if ( headers_sent() ) {
+			return false;
 		}
+
+		nocache_headers();
 
 		return true;
 	}
@@ -1986,12 +2003,20 @@ class Lite_Site {
 	 * @param string $cache_key The request's page cache key.
 	 * @return string|false|null The stored page; false when there is none to serve; null when one may not be served for this request.
 	 */
-	private static function stored_page_to_serve( string $cache_key ) {
-		if ( ! self::cached_page_may_be_served() ) {
+	private static function stored_page_to_serve( string $cache_key ): string|false|null {
+		// An empty key is a request with no routed path, which the public
+		// query vars can still route an article at: `?is_lite=single` with a
+		// `lite_path` at the site root. Nothing can be served or stored for
+		// it, and the post cannot be named from a path it does not have, so
+		// it is refused rather than merely a miss. `resolve_post()` is no
+		// guard there: it asks whether this reader is restricted, while what
+		// keeps a page out of the caches is whether the post carries a
+		// restriction for anyone.
+		if ( '' === $cache_key || ! self::cached_page_may_be_served() ) {
 			return null;
 		}
 
-		return '' === $cache_key ? false : get_transient( $cache_key );
+		return get_transient( $cache_key );
 	}
 
 	/**

@@ -465,8 +465,48 @@ class Test_Lite_Site_Cached_Page extends Lite_Site_TestCase {
 	}
 
 	/**
+	 * An ordinary miss is told apart from a refusal.
+	 *
+	 * Answering null for a miss as well would leave the suite green while
+	 * every freshly rendered article got no-store headers, which is the
+	 * opposite of what a Lite Site under load wants.
+	 */
+	public function test_an_ordinary_miss_is_not_a_refusal() {
+		$this->go_to( '/lite/a-story' );
+		delete_transient( $this->cache_key );
+
+		$this->assertFalse(
+			$this->invoke_private( '\Newspack_Lite_Site\Lite_Site', 'stored_page_to_serve', [ $this->cache_key ] ),
+			'No stored page is false, not a refusal.'
+		);
+	}
+
+	/**
+	 * The query vars route a lite article at the site root, where there is no
+	 * routed path to name the post from, so a stored page is refused there
+	 * too. `resolve_post()` is no guard here: it asks whether this reader is
+	 * restricted, while what keeps a page out of the caches is whether the
+	 * post carries a restriction for anyone.
+	 */
+	public function test_the_query_var_route_at_the_root_refuses_a_stored_page() {
+		add_filter( 'newspack_post_has_restrictions', '__return_true' );
+
+		$this->go_to( '/?is_lite=single&lite_path=a-story' );
+
+		$this->assertSame( '', (string) $GLOBALS['wp']->request, 'The root address routes with no path.' );
+		$this->assertSame( '', Lite_Site::get_request_page_cache_key(), 'It has no cache key either.' );
+		$this->assertNull(
+			$this->invoke_private( '\Newspack_Lite_Site\Lite_Site', 'stored_page_to_serve', [ '' ] ),
+			'The request is refused rather than treated as a miss, so the caches are told not to keep it.'
+		);
+	}
+
+	/**
 	 * The base has to be where the routed path starts, not merely somewhere in
 	 * it, or an address that carries it deeper would name a post it is not for.
+	 * Reachable rather than theoretical: `is_lite` can come from the query
+	 * string, so this address routes a lite article and `null` is what refuses
+	 * it.
 	 */
 	public function test_the_lite_base_has_to_start_the_routed_path() {
 		add_filter( 'newspack_post_has_restrictions', '__return_true' );
