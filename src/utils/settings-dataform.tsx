@@ -131,21 +131,6 @@ const FooterHtmlFieldEdit = ( { data, field, onChange }: DataFormControlProps< S
 );
 
 /**
- * Custom Edit component for the Custom CSS field with code-style textarea.
- */
-const CustomCssFieldEdit = ( { data, field, onChange }: DataFormControlProps< SiteSettings > ) => (
-	<TextareaControl
-		label={ field.label }
-		help={ field.description }
-		value={ data.custom_css ?? '' }
-		onChange={ val => onChange( { custom_css: val } ) }
-		rows={ 10 }
-		className="newspack-lite-code-textarea"
-		__nextHasNoMarginBottom
-	/>
-);
-
-/**
  * Field definitions for the General settings DataForm.
  */
 export const SETTINGS_FIELDS: Field< SiteSettings >[] = [
@@ -282,10 +267,4 @@ export const APPEARANCE_FIELDS: Field< SiteSettings >[] = [
 					),
 				},
 			] ),
-	{
-		id: 'custom_css',
-		label: __( 'Custom CSS', 'newspack-lite-site' ),
-		Edit: CustomCssFieldEdit,
-		description: __( 'Added after the built-in styles, so your rules can override them. Every rule adds to page weight.', 'newspack-lite-site' ),
-	},
 ];

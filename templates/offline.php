@@ -20,8 +20,7 @@ defined( 'ABSPATH' ) || exit;
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title><?php esc_html_e( 'You\'re offline', 'newspack-lite-site' ); ?> - <?php bloginfo( 'name' ); ?></title>
 	<?php Lite_Site::print_font_stylesheet(); ?>
-	<?php require __DIR__ . '/lite-site-styles.php'; ?>
-	<?php Lite_Site::print_custom_css(); ?>
+	<?php Lite_Site::print_styles(); ?>
 </head>
 <body>
 	<header class="back">

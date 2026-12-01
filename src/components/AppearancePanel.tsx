@@ -33,16 +33,10 @@ const SECTIONS: SettingsSection[] = [
 			: __( 'Load a web font for body text, or keep the reader’s system font.', 'newspack-lite-site' ),
 		fields: IS_BLOCK_THEME ? [ 'font_heading', 'font_body' ] : [ 'font_import_url', 'font_body' ],
 	},
-	{
-		id: 'advanced',
-		title: __( 'Advanced', 'newspack-lite-site' ),
-		description: __( 'Add your own CSS to every Lite Site page.', 'newspack-lite-site' ),
-		fields: [ 'custom_css' ],
-	},
 ];
 
 /**
- * Renders the Colors, Typography and Advanced sections of the Appearance tab.
+ * Renders the Colors and Typography sections of the Appearance tab.
  */
 export const AppearancePanel = ( { settings, savedSettings, onChange }: PanelProps ) => {
 	if ( ! settings ) {

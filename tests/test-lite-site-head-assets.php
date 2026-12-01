@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests for the font stylesheet, custom CSS and GA4 tag printed in lite page heads.
+ * Tests for the styles, fonts, scripts and GA4 tag lite pages print.
  *
  * @package newspack-lite-site
  */
@@ -8,7 +8,7 @@
 use Newspack_Lite_Site\Lite_Site;
 
 /**
- * Covers print_font_stylesheet(), print_custom_css() and print_analytics_tag().
+ * Covers print_styles(), print_font_stylesheet(), print_single_script() and print_analytics_tag().
  */
 class Test_Lite_Site_Head_Assets extends Lite_Site_TestCase {
 
@@ -126,69 +126,87 @@ class Test_Lite_Site_Head_Assets extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * Custom CSS that contains `<` or `>` prints unchanged.
-	 *
-	 * @dataProvider data_custom_css_kept_as_written
-	 *
-	 * @param string $css Custom CSS.
+	 * The shared CSS prints as one inline style. The liveblog CSS prints
+	 * only on a liveblog, after it.
 	 */
-	public function test_prints_custom_css_as_written( $css ) {
-		self::set_settings( [ 'custom_css' => $css ] );
+	public function test_prints_styles_inline() {
+		$output = get_echo( [ Lite_Site::class, 'print_styles' ] );
 
-		$output = get_echo( [ Lite_Site::class, 'print_custom_css' ] );
+		$this->assertSame( 1, substr_count( $output, '<style' ), 'One style element should print.' );
+		$this->assertMatchesRegularExpression( "/<style id=[\"\']newspack-lite-site-page-inline-css[\"\']>.*ul\\.post-list/s", $output );
+		$this->assertStringNotContainsString( '.liveblog-status', $output );
 
-		$this->assertStringContainsString( '<style id="newspack-lite-site-custom-css">' . $css . '</style>', $output );
+		$output = get_echo( [ Lite_Site::class, 'print_styles' ], [ true ] );
+
+		$this->assertMatchesRegularExpression( "/ul\\.post-list.*<style id=[\"\']newspack-lite-site-liveblog-inline-css[\"\']>.*\\.liveblog-status/s", $output );
 	}
 
 	/**
-	 * CSS that must survive output unchanged.
-	 *
-	 * @return array[]
+	 * CSS that developers add through the style actions prints inside the
+	 * style it belongs to.
 	 */
-	public function data_custom_css_kept_as_written() {
-		return [
-			'child combinator' => [ 'main > p { color: red; }' ],
-			'media range'      => [ '@media (400px <= width <= 700px) { p { color: red; } } .z { color: blue; }' ],
-			'content string'   => [ 'p::before { content: "<"; } .z { color: blue; }' ],
-			'attribute value'  => [ '[data-x="<b>"] { color: red; }' ],
-			'tight combinator' => [ 'a>b { color: red; }' ],
-		];
+	public function test_prints_developer_css_inside_the_styles() {
+		add_action(
+			'newspack_lite_site_styles',
+			function () {
+				echo '.from-the-shared-action { color: red; }';
+			}
+		);
+		add_action(
+			'newspack_lite_site_liveblog_styles',
+			function () {
+				echo '.from-the-liveblog-action { color: red; }';
+			}
+		);
+
+		$output = get_echo( [ Lite_Site::class, 'print_styles' ], [ true ] );
+
+		$this->assertMatchesRegularExpression( "/<style id=[\"\']newspack-lite-site-page-inline-css[\"\']>[^<]*\\.from-the-shared-action[^<]*<\\/style>/", $output );
+		$this->assertMatchesRegularExpression( "/<style id=[\"\']newspack-lite-site-liveblog-inline-css[\"\']>[^<]*\\.from-the-liveblog-action[^<]*<\\/style>/", $output );
 	}
 
 	/**
-	 * Custom CSS can't end the style element.
-	 *
-	 * @dataProvider data_custom_css_style_end_tags
-	 *
-	 * @param string $css Custom CSS.
+	 * A lite page rendered inside another prints its own styles, built from
+	 * the settings at the time, not the outer page's.
 	 */
-	public function test_custom_css_cannot_end_style_element( $css ) {
-		self::set_settings( [ 'custom_css' => $css ] );
+	public function test_prints_styles_again_for_a_nested_page() {
+		self::set_settings( [ 'primary_color' => '#2255aa' ] );
+		$outer = get_echo( [ Lite_Site::class, 'print_styles' ], [ true ] );
 
-		$output = get_echo( [ Lite_Site::class, 'print_custom_css' ] );
+		self::set_settings( [ 'primary_color' => '#aa0000' ] );
+		$inner = get_echo( [ Lite_Site::class, 'print_styles' ], [ true ] );
 
-		$this->assertSame( 1, preg_match_all( '#</style#i', $output ), 'Only the helper\'s own closing tag should print.' );
-		$this->assertStringEndsWith( '</style>', trim( $output ) );
+		$this->assertStringContainsString( '#2255aa', $outer );
+		$this->assertStringContainsString( '#aa0000', $inner );
+		$this->assertStringNotContainsString( '#2255aa', $inner );
 	}
 
 	/**
-	 * CSS that tries to end the style element.
-	 *
-	 * @return array[]
+	 * The single page's script prints inline, once per call.
 	 */
-	public function data_custom_css_style_end_tags() {
-		return [
-			'script injection' => [ 'p { color: red; }</style><script>alert(1)</script><style>' ],
-			'unterminated'     => [ 'p { color: red; }</style' ],
-			'uppercase, space' => [ 'p { color: red; }</STYLE ><script>alert(1)</script>' ],
-			'tab'              => [ "p { color: red; }</style\t><script>alert(1)</script>" ],
-		];
+	public function test_prints_single_script_inline() {
+		$output = get_echo( [ Lite_Site::class, 'print_single_script' ] );
+
+		$this->assertMatchesRegularExpression( '/<script id="newspack-lite-site-single-js-after">.*liteImageLoaderReady.*lite-table-scroll.*<\/script>/s', $output );
+		$this->assertStringNotContainsString( ' src=', $output );
+		$this->assertSame( 1, substr_count( get_echo( [ Lite_Site::class, 'print_single_script' ] ), 'liteImageLoaderReady = true' ) );
 	}
 
 	/**
-	 * Nothing prints without custom CSS.
+	 * Printing the styles and script runs none of the site's print callbacks
+	 * and prints nothing the site enqueued.
 	 */
-	public function test_prints_no_custom_css_when_unset() {
-		$this->assertSame( '', get_echo( [ Lite_Site::class, 'print_custom_css' ] ) );
+	public function test_styles_and_script_print_only_their_own() {
+		$echo_sentinel = function () {
+			echo '<script src="https://example.test/injected.js"></script>';
+		};
+		add_action( 'wp_print_scripts', $echo_sentinel );
+		add_action( 'wp_print_styles', $echo_sentinel );
+		wp_enqueue_script( 'site-script', 'https://example.test/site.js', [], '1.0', false );
+		wp_enqueue_style( 'site-style', 'https://example.test/site.css', [], '1.0' );
+
+		$output = get_echo( [ Lite_Site::class, 'print_styles' ], [ true ] ) . get_echo( [ Lite_Site::class, 'print_single_script' ] );
+
+		$this->assertStringNotContainsString( 'example.test', $output );
 	}
 }

@@ -1,8 +1,8 @@
 === Newspack Lite Site ===
-Contributors: automattic
+Contributors: laurelfulford
 Requires at least: 6.6
 Tested up to: 7.1
-Requires PHP: 8.0
+Requires PHP: 7.2
 Stable tag: trunk
 License: GPL-3.0
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -26,7 +26,7 @@ Readers reach the Lite Site at a path on your domain, such as `/lite/` or `/text
 * Links each Lite Site article to the full version, and keeps Lite Site pages out of search results.
 * Shows bylines and publication dates, including co-authors.
 * Lets you choose which categories and tags appear, how many posts each page lists and which path the Lite Site uses.
-* Matches your brand with a primary color, a font, footer text and custom CSS.
+* Matches your brand with a primary color, a font and footer text.
 * Imports articles from RSS feeds, so a backup WordPress site can publish coverage from another CMS.
 * Shows an offline page to readers whose browser has no connection, on sites using the PWA plugin.
 

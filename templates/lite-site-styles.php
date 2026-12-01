@@ -1,6 +1,7 @@
 <?php
 /**
- * Shared styles for lite site templates.
+ * CSS every lite site page shares. Lite_Site::print_styles() prints it as
+ * an inline style, so this file prints CSS only.
  *
  * @package newspack-lite-site
  */
@@ -10,7 +11,6 @@ namespace Newspack_Lite_Site;
 defined( 'ABSPATH' ) || exit;
 
 ?>
-<style>
 	body {
 		<?php if ( Lite_Site::get_background_color() ) : ?>
 		background: <?php echo esc_html( Lite_Site::get_background_color() ); ?>;
@@ -183,9 +183,7 @@ defined( 'ABSPATH' ) || exit;
 
 	<?php
 	/**
-	 * Fires at the end of the style tag in lite site templates.
+	 * Fires at the end of the CSS every lite site page shares.
 	 */
 	do_action( 'newspack_lite_site_styles' );
 	?>
-
-</style>

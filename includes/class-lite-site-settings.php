@@ -111,7 +111,6 @@ class Lite_Site_Settings {
 					'excluded_categories'    => [],
 					'excluded_tags'          => [],
 					'footer_html'            => '',
-					'custom_css'             => '',
 					'external_links_new_tab' => true,
 					'ga4_measurement_id'     => '',
 					'primary_color'          => '',
@@ -164,10 +163,6 @@ class Lite_Site_Settings {
 								'items'   => [ 'type' => 'integer' ],
 							],
 							'footer_html'            => [
-								'type'    => 'string',
-								'default' => '',
-							],
-							'custom_css'             => [
 								'type'    => 'string',
 								'default' => '',
 							],
@@ -334,31 +329,37 @@ class Lite_Site_Settings {
 				'homeUrl'      => home_url( '/' ),
 				'categories'   => array_values(
 					array_map(
-						fn( $cat ) => [
-							'id'    => $cat->term_id,
-							'name'  => $cat->name,
-							'depth' => $cat->depth,
-						],
+						static function ( $cat ) {
+							return [
+								'id'    => $cat->term_id,
+								'name'  => $cat->name,
+								'depth' => $cat->depth,
+							];
+						},
 						$ordered_categories
 					)
 				),
 				'cronDisabled' => defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON,
 				'intervals'    => array_values(
 					array_map(
-						fn( $value, $label ) => [
-							'value' => $value,
-							'label' => $label,
-						],
+						static function ( $value, $label ) {
+							return [
+								'value' => $value,
+								'label' => $label,
+							];
+						},
 						array_keys( $interval_labels ),
 						$interval_labels
 					)
 				),
 				'authors'      => array_values(
 					array_map(
-						fn( $u ) => [
-							'value' => (string) $u->ID,
-							'label' => $u->display_name,
-						],
+						static function ( $u ) {
+							return [
+								'value' => (string) $u->ID,
+								'label' => $u->display_name,
+							];
+						},
 						get_users(
 							[
 								'capability' => 'publish_posts',
@@ -714,7 +715,9 @@ class Lite_Site_Settings {
 		return array_values(
 			array_filter(
 				array_map( 'intval', $trashed ),
-				fn( $id ) => current_user_can( 'edit_post', $id )
+				static function ( $id ) {
+					return current_user_can( 'edit_post', $id );
+				}
 			)
 		);
 	}
@@ -751,10 +754,12 @@ class Lite_Site_Settings {
 		return [
 			'feeds'       => $feeds,
 			'tags'        => array_map(
-				fn( $tag ) => [
-					'value' => (string) $tag->term_id,
-					'label' => $tag->name,
-				],
+				static function ( $tag ) {
+					return [
+						'value' => (string) $tag->term_id,
+						'label' => $tag->name,
+					];
+				},
 				$tags
 			),
 			'editUrl'     => admin_url( 'post.php' ),
@@ -904,7 +909,6 @@ class Lite_Site_Settings {
 			'excluded_categories'    => ! empty( $settings['excluded_categories'] ) ? array_map( 'intval', $settings['excluded_categories'] ) : [],
 			'excluded_tags'          => ! empty( $settings['excluded_tags'] ) ? array_map( 'intval', $settings['excluded_tags'] ) : [],
 			'footer_html'            => wp_kses_post( trim( $settings['footer_html'] ?? '' ) ),
-			'custom_css'             => $settings['custom_css'] ?? '',
 			'external_links_new_tab' => isset( $settings['external_links_new_tab'] ) ? (bool) $settings['external_links_new_tab'] : true,
 			'ga4_measurement_id'     => sanitize_text_field( $settings['ga4_measurement_id'] ?? '' ),
 			'primary_color'          => ! empty( $settings['primary_color'] ) ? ( sanitize_hex_color( $settings['primary_color'] ) ?? '' ) : '',

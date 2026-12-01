@@ -22,7 +22,6 @@ All settings are one option, `newspack_lite_site_settings`, stored as an array. 
 | `excluded_categories` | `int[]` | `[]` | Category IDs to leave out. |
 | `excluded_tags` | `int[]` | `[]` | Tag IDs to leave out. |
 | `footer_html` | `string` | `''` | Footer HTML, filtered with `wp_kses_post()`. |
-| `custom_css` | `string` | `''` | CSS added to every page, including the offline page. Stored as entered. On output, any `</style` is escaped so the CSS can't end the style element. |
 | `external_links_new_tab` | `bool` | `true` | Whether links to other sites open in a new tab. |
 | `ga4_measurement_id` | `string` | `''` | The Google Analytics 4 measurement ID. |
 | `primary_color` | `string` | `''` | A hex color, used on classic themes. Empty uses the Newspack theme's primary color, or the text color when the theme has none. Ignored on a block theme, where the link color, page background and text color come from its global styles, including changes made in the Site Editor. |

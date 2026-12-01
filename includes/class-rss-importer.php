@@ -846,7 +846,7 @@ class RSS_Importer {
 	 */
 	private static function get_existing_guids( array $items ): array {
 		$guids = array_values(
-			array_map( fn( $item ) => self::get_item_guid( $item ), $items )
+			array_map( [ __CLASS__, 'get_item_guid' ], $items )
 		);
 
 		if ( empty( $guids ) ) {

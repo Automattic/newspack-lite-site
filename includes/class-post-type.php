@@ -108,7 +108,9 @@ class Post_Type {
 		$fields = [
 			'feed_id'     => [ __CLASS__, 'get_entry_feed_id' ],
 			'feed_label'  => [ __CLASS__, 'get_entry_feed_label' ],
-			'source_url'  => fn( $post ) => (string) get_post_meta( $post['id'], '_rss_import_source_url', true ),
+			'source_url'  => static function ( $post ) {
+				return (string) get_post_meta( $post['id'], '_rss_import_source_url', true );
+			},
 			'author_name' => [ __CLASS__, 'get_author_name' ],
 			'lite_url'    => [ __CLASS__, 'get_lite_url' ],
 		];

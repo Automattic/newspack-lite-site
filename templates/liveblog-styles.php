@@ -1,6 +1,7 @@
 <?php
 /**
- * Styles for lite site liveblog pages.
+ * CSS for lite site liveblog pages. Lite_Site::print_styles() prints it as
+ * an inline style, so this file prints CSS only.
  *
  * @package newspack-lite-site
  */
@@ -15,7 +16,6 @@ $nls_primary_color = Lite_Site::get_primary_color();
 $nls_background_color = Lite_Site::get_background_color();
 
 ?>
-<style>
 	.liveblog-status {
 		background: #767676;
 		color: #fff;
@@ -50,9 +50,7 @@ $nls_background_color = Lite_Site::get_background_color();
 
 	<?php
 	/**
-	 * Fires at the end of the style tag in lite site liveblog templates.
+	 * Fires at the end of the CSS for lite site liveblog pages.
 	 */
 	do_action( 'newspack_lite_site_liveblog_styles' );
 	?>
-
-</style>

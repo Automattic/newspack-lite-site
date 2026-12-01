@@ -253,7 +253,7 @@ class Test_Lite_Site_Settings_Cache extends Lite_Site_TestCase {
 			'a number'   => [ 'posts_per_page', 25 ],
 			'a color'    => [ 'primary_color', '#aa0000' ],
 			'a list'     => [ 'excluded_categories', [ 7 ] ],
-			'stylesheet' => [ 'custom_css', 'body { color: #111; }' ],
+			'a font'     => [ 'font_body', 'Georgia' ],
 			'the suffix' => [ 'url_base', 'text' ],
 			'the switch' => [ 'enabled', false ],
 		];

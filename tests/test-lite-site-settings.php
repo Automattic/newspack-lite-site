@@ -160,6 +160,13 @@ class Test_Lite_Site_Settings extends Lite_Site_TestCase {
 	}
 
 	/**
+	 * CSS written into the settings is never stored.
+	 */
+	public function test_drops_custom_css() {
+		$this->assertArrayNotHasKey( 'custom_css', $this->sanitize( [ 'custom_css' => 'body { color: red; }' ] ) );
+	}
+
+	/**
 	 * Every key the front end reads is always present in the stored settings.
 	 */
 	public function test_returns_a_complete_settings_shape() {
@@ -176,7 +183,6 @@ class Test_Lite_Site_Settings extends Lite_Site_TestCase {
 				'excluded_categories',
 				'excluded_tags',
 				'footer_html',
-				'custom_css',
 				'external_links_new_tab',
 				'ga4_measurement_id',
 				'primary_color',

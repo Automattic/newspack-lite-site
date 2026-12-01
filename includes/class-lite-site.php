@@ -23,6 +23,21 @@ class Lite_Site {
 	const MAX_DESCENDANTS_CLEARED = 100;
 
 	/**
+	 * Handle of the stylesheet every lite page shares.
+	 */
+	const STYLE_HANDLE = 'newspack-lite-site-page';
+
+	/**
+	 * Handle of the extra stylesheet liveblog pages print.
+	 */
+	const LIVEBLOG_STYLE_HANDLE = 'newspack-lite-site-liveblog';
+
+	/**
+	 * Handle of the single post page's script.
+	 */
+	const SINGLE_SCRIPT_HANDLE = 'newspack-lite-site-single';
+
+	/**
 	 * The longest srcset, in characters, this page will carry.
 	 *
 	 * @var int
@@ -522,33 +537,77 @@ class Lite_Site {
 	}
 
 	/**
-	 * Get the custom CSS to inject into lite site pages.
+	 * Print the page's styles: the shared stylesheet, and the liveblog one
+	 * on a liveblog.
 	 *
-	 * @return string Custom CSS, or empty string if not set.
+	 * Lite pages carry their CSS inline, so a page needs no request beyond
+	 * itself, and write their own <head> without wp_head(), so each handle
+	 * is printed on its own, as print_font_stylesheet() does.
+	 *
+	 * @param bool $is_liveblog Whether the page is a liveblog.
 	 */
-	public static function get_custom_css() {
-		$settings = self::get_settings();
-		return ! empty( $settings['custom_css'] ) ? $settings['custom_css'] : '';
+	public static function print_styles( bool $is_liveblog = false ) {
+		self::print_inline_style( self::STYLE_HANDLE, 'lite-site-styles.php' );
+
+		if ( $is_liveblog ) {
+			self::print_inline_style( self::LIVEBLOG_STYLE_HANDLE, 'liveblog-styles.php' );
+		}
 	}
 
 	/**
-	 * Print the custom CSS in a style element.
-	 *
-	 * The CSS prints as written. A style element is raw text, so HTML
-	 * escaping would turn `>` into an entity that is never decoded, and
-	 * stripping tags would cut CSS such as `content: "<"`. The element can
-	 * only end at `</style`, so each one becomes `<\/style`, which CSS reads
-	 * as the same text inside a string, a url() or a comment.
+	 * Print the script of the single post page: images that load on a tap,
+	 * and tables that become a tab stop once they scroll.
 	 */
-	public static function print_custom_css() {
-		$custom_css = preg_replace( '#</(?=style)#i', '<\\/', self::get_custom_css() );
-		if ( '' === $custom_css ) {
-			return;
-		}
-		?>
-		<style id="newspack-lite-site-custom-css"><?php echo $custom_css; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Every `</style` is escaped above, so the CSS can't end the style element; HTML escaping would break selectors such as `>`. ?></style>
-		<?php
+	public static function print_single_script() {
+		$scripts = wp_scripts();
+		self::reset_handle( $scripts, self::SINGLE_SCRIPT_HANDLE );
+
+		$file = NEWSPACK_LITE_SITE_PLUGIN_DIR . 'assets/single.js';
+
+		wp_register_script( self::SINGLE_SCRIPT_HANDLE, false, [], (string) filemtime( $file ), true );
+		wp_add_inline_script(
+			self::SINGLE_SCRIPT_HANDLE,
+			(string) file_get_contents( $file ) // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A file inside the plugin, inlined so the page needs no request beyond itself.
+		);
+		$scripts->do_items( self::SINGLE_SCRIPT_HANDLE );
 	}
+
+	/**
+	 * Print a style template as an inline style.
+	 *
+	 * @param string $handle   Style handle.
+	 * @param string $template File in templates/ that prints the CSS.
+	 */
+	private static function print_inline_style( string $handle, string $template ) {
+		$file = NEWSPACK_LITE_SITE_PLUGIN_DIR . 'templates/' . $template;
+
+		ob_start();
+		require $file;
+		$css = trim( (string) ob_get_clean() );
+
+		$styles = wp_styles();
+		self::reset_handle( $styles, $handle );
+
+		wp_register_style( $handle, false, [], (string) filemtime( $file ) );
+		wp_add_inline_style( $handle, $css );
+		$styles->do_items( $handle );
+	}
+
+	/**
+	 * Forget a handle printed earlier in the request.
+	 *
+	 * A lite page can render inside another, and each render prints its own
+	 * CSS and script. Without this the second render would find the handle
+	 * done, and would print nothing, or the first render's inline code.
+	 *
+	 * @param \WP_Dependencies $dependencies wp_styles() or wp_scripts().
+	 * @param string           $handle       Handle to forget.
+	 */
+	private static function reset_handle( \WP_Dependencies $dependencies, string $handle ) {
+		$dependencies->remove( $handle );
+		$dependencies->done = array_values( array_diff( $dependencies->done, [ $handle ] ) );
+	}
+
 
 	/**
 	 * Get the footer HTML.
@@ -1256,7 +1315,7 @@ class Lite_Site {
 	 *
 	 * @var bool
 	 */
-	private static bool $is_not_found = false;
+	private static $is_not_found = false;
 
 	/**
 	 * How many renders are on the stack.
@@ -1267,7 +1326,7 @@ class Lite_Site {
 	 *
 	 * @var int
 	 */
-	private static int $render_depth = 0;
+	private static $render_depth = 0;
 
 	/**
 	 * Whether the page being rendered sits inside another render.
