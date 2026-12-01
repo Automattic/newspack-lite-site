@@ -10,6 +10,8 @@ namespace Newspack_Lite_Site;
 
 defined( 'ABSPATH' ) || exit;
 
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included from Lite_Site::print_inline_style(), so these variables are local to that method.
+
 // The badge text is white, so a currentcolor background would hide it.
 $nls_primary_color = Lite_Site::get_primary_color();
 // A theme's link color is chosen against its page background, so that pairing stays readable.
