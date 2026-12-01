@@ -103,4 +103,36 @@ class Test_Lite_Site_Embed extends Lite_Site_TestCase {
 
 		$this->assertStringNotContainsString( '<a ', $content, 'Prose should not gain links.' );
 	}
+
+	/**
+	 * A double hyphen in the address reaches the link intact.
+	 *
+	 * A double hyphen is rewritten as an en dash by wptexturize, whose only
+	 * exception is punycode. An address read after it would point at a
+	 * destination the publisher never wrote, while still reading as the
+	 * one they did. Base64url video IDs carry hyphens often enough that
+	 * this is ordinary content, not a corner case.
+	 *
+	 * Only the destination is pinned here. wptexturize still runs after this
+	 * pass and rewrites the anchor's visible text, so a reader who copies the
+	 * text rather than following the link gets the en dash form.
+	 */
+	public function test_a_double_hyphen_in_the_address_reaches_the_link() {
+		$url = 'https://www.youtube.com/watch?v=aB--cDeFgHi';
+
+		$content = Lite_Site::clean_content( $this->embed_wrapper( $url ) );
+
+		$this->assertStringContainsString( 'href="' . esc_url( $url ) . '"', $content, 'The link should point at the address as written.' );
+	}
+
+	/**
+	 * Three dots in the address reach the link intact, for the same reason.
+	 */
+	public function test_an_ellipsis_in_the_address_reaches_the_link() {
+		$url = 'https://example.test/a...b';
+
+		$content = Lite_Site::clean_content( $this->embed_wrapper( $url ) );
+
+		$this->assertStringContainsString( 'href="' . esc_url( $url ) . '"', $content, 'The link should point at the address as written.' );
+	}
 }
