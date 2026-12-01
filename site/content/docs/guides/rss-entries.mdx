@@ -76,9 +76,13 @@ Choose **Move to Trash** from the actions menu. A message confirms it and offers
 
 A trashed entry shows the **Trash** status. Choose **Restore** to bring an entry back as a **Draft**; publish it again to show it. Choose **Delete Permanently** to remove it. Permanent deletion asks you to confirm, and it can't be undone.
 
-**Delete Permanently** keeps the item off the Lite Site for good. Later imports skip it, even while the feed still lists it. To keep the entry and hide it instead, choose **Restore** and leave it as a Draft, or open it with **Edit** and switch it to Draft. Drafts never show on the Lite Site. By default WordPress holds the trash for 30 days.
+**Delete Permanently** keeps the item off the Lite Site. Later imports skip it, even while a feed still lists it, and that holds for every feed: if two partner feeds carry the same story, deleting it once is enough.
 
-Removing a feed clears what it remembers, so adding the same feed again imports every item it lists, including ones deleted before.
+To keep the entry and hide it instead, choose **Restore** and leave it as a Draft, or open it with **Edit** and switch it to Draft. Drafts never show on the Lite Site.
+
+Two things to know about trashing. By default WordPress holds the trash for 30 days and then deletes what is in it, which counts as deleting the entry permanently, so a trashed entry you leave alone ends up skipped on later imports. And the list of items to skip holds the 2,000 most recent deletions across all feeds, so a deletion from long ago can drop off the end and the item can return if a feed still lists it.
+
+Removing a feed clears the deletions it recorded, so adding the same feed again imports every item it lists. Deletions recorded by your other feeds are kept.
 
 </Step>
 </Steps>

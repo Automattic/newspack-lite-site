@@ -26,6 +26,7 @@ const NEWSPACK_LS_SCREENSHOTS_THEME = 'newspack-theme';
 
 const NEWSPACK_LS_SCREENSHOTS_SETTINGS_OPTION = 'newspack_lite_site_settings';
 const NEWSPACK_LS_SCREENSHOTS_FEEDS_OPTION    = 'newspack_lite_site_rss_importer';
+const NEWSPACK_LS_SCREENSHOTS_DELETED_GUIDS_OPTION = 'newspack_lite_site_rss_deleted_guids';
 const NEWSPACK_LS_SCREENSHOTS_CRON_HOOK       = 'newspack_lite_site_rss_import';
 const NEWSPACK_LS_SCREENSHOTS_ENTRY_TYPE      = 'nls_rss_entry';
 const NEWSPACK_LS_SCREENSHOTS_SUBTITLE        = 'newspack_post_subtitle';
@@ -1041,6 +1042,10 @@ function newspack_ls_screenshots_remove( $everything ) {
 		}
 		$state['feeds'] = [];
 	}
+	// Force-deleting the seeded entries above records them as deleted for good,
+	// which would suppress them if the seed ran again. The seed owns this
+	// option on a screenshot box, so it goes with the rest of what was seeded.
+	delete_option( NEWSPACK_LS_SCREENSHOTS_DELETED_GUIDS_OPTION );
 	if ( $state ) {
 		newspack_ls_screenshots_save_state( $state );
 	}

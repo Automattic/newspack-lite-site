@@ -3,7 +3,7 @@ title: Data
 description: What Lite Site stores, for queries, migrations, and reports, and how to remove all of it.
 ---
 
-Lite Site keeps its data in standard WordPress storage, so any tool that reads WordPress can read it. Settings, the RSS feed list, a record that Lite Site has been turned on and the article cache generation sit in four options. Imported RSS items are posts of a custom post type. Short-lived caches are transients and object cache entries, and the RSS import runs on WordPress cron.
+Lite Site keeps its data in standard WordPress storage, so any tool that reads WordPress can read it. Settings, the RSS feed list, a record of permanently deleted RSS entries, a record that Lite Site has been turned on and the article cache generation sit in five options. Imported RSS items are posts of a custom post type. Short-lived caches are transients and object cache entries, and the RSS import runs on WordPress cron.
 
 This page lists the names to use when querying that data directly, in a migration or a report. Use the settings screens or the REST API when possible.
 
@@ -77,7 +77,15 @@ Each active feed has its own recurring WP-Cron event on the hook `newspack_lite_
 
 While a feed imports, a transient named `nls_rss_importing_` plus the feed ID holds a lock for up to 5 minutes, so two runs can't overlap.
 
-An import skips an item it has seen before by looking up its GUID. Permanently deleting an entry takes its `_rss_import_guid` meta with it, so the GUID is kept in a second option, `newspack_lite_site_rss_deleted_guids`, stored as `[ <feed ID> => [ <GUID> => true ] ]` and not autoloaded. The import treats those GUIDs as already imported, so the item does not come back. Each feed keeps up to 500 of them, dropping the oldest first, and deleting a feed drops its whole record. Trashing an entry records nothing, because a trashed post keeps its meta.
+An import skips an item it has seen before by looking up its GUID against the entries that already exist. That query has no feed clause, so the same item carried by two feeds is imported once.
+
+Permanently deleting an entry takes its `_rss_import_guid` meta with it, which would make the item look new. So the deletion is recorded in a second option, `newspack_lite_site_rss_deleted_guids`, stored as `[ md5( <GUID> ) => <feed ID> ]` and not autoloaded. An import treats a recorded GUID as already imported, reading the whole record rather than one feed's part of it, to match the query it extends: a deletion covers the item, not one feed's copy of it. The feed ID is kept so that removing or re-adding a feed can drop what that feed recorded, and so the record says where each deletion came from.
+
+The record holds up to 2,000 deletions in total, dropping the oldest first, and an emptied record is deleted rather than stored as an empty row. Adding a feed clears what an earlier copy of the same URL recorded, so a feed taken out by hand still starts afresh when it comes back.
+
+Trashing an entry records nothing while it sits in the trash, because a trashed post keeps its meta and the query above finds it. Emptying the trash is a permanent deletion and is recorded like any other, including when core's `wp_scheduled_delete` empties it after `EMPTY_TRASH_DAYS`.
+
+Identity is whatever the feed supplies. `get_item_guid()` prefers the item's own GUID, then its permalink, then a hash of title and date, but SimplePie's `get_id()` already falls back to the permalink, the title, and finally a hash of the item's data, so an item with nothing to identify it is matched on its content.
 
 Feeds are managed through the REST API in the `newspack-lite-site/v1` namespace, under `/rss-feeds`. They need the `manage_options` capability.
 
