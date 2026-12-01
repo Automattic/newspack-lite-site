@@ -226,10 +226,10 @@ class Lite_Site_Settings {
 	/**
 	 * Validate the settings a REST request is saving.
 	 *
-	 * The schema alone rejects an out-of-range Posts per Page with a message
+	 * The schema alone rejects a Posts per Page it does not like with a message
 	 * built from the raw property name, which the admin screens show to the
-	 * publisher word for word. This answers that one case in the field's own
-	 * words and leaves every other property to the schema.
+	 * publisher word for word. This answers every refused Posts per Page in
+	 * the field's own words and leaves every other property to the schema.
 	 *
 	 * @param mixed            $value   The value being saved.
 	 * @param \WP_REST_Request $request The request.
@@ -237,9 +237,18 @@ class Lite_Site_Settings {
 	 * @return true|\WP_Error True when the value is allowed, WP_Error when it is not.
 	 */
 	public static function validate_settings( $value, $request, $param ) {
-		$per_page = is_array( $value ) ? ( $value['posts_per_page'] ?? null ) : null;
+		$given    = is_array( $value ) && array_key_exists( 'posts_per_page', $value );
+		$per_page = $given ? $value['posts_per_page'] : null;
 
-		if ( is_numeric( $per_page ) && (int) $per_page == $per_page && ( 1 > (int) $per_page || 100 < (int) $per_page ) ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- A whole number sent as a string is still a whole number here; the schema answers anything that is not.
+		// Leaving the field empty drops the key, which is how a publisher asks
+		// for the number in the site's reading settings, so an absent key is
+		// left to the schema. Anything that is sent and refused says what to
+		// enter instead of naming the raw property, which is what the schema's
+		// own message would do. rest_is_integer() accepts a whole number sent
+		// as a string and refuses one with a fraction, so by the time the
+		// bounds are compared the value is numeric and whole and needs no
+		// cast. Casting a float too large for an int warns on PHP 8.5.
+		if ( $given && ( ! rest_is_integer( $per_page ) || 1 > $per_page || 100 < $per_page ) ) {
 			return new \WP_Error(
 				'rest_invalid_param',
 				__( 'Enter a number from 1 to 100.', 'newspack-lite-site' ),
