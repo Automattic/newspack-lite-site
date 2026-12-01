@@ -64,10 +64,13 @@ class Lite_Site {
 		/** Add content filters to mimic 'the_content'. See 'wp-includes/default-filters.php' for reference. */
 		add_filter( 'newspack_lite_site_post_content', 'capital_P_dangit', 11 );
 		add_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'do_blocks' ], 9 );
-		// Same priority as do_blocks, registered after it, so it runs on the
-		// rendered blocks while the address is still the one the publisher
-		// wrote. wptexturize, next at 10, would otherwise have turned a double
-		// hyphen in it into an en dash.
+		// This runs twice, because the two passes see different content. At 9
+		// it is registered after do_blocks, so it reads a rendered block's
+		// address before wptexturize at 10 can turn a double hyphen in it into
+		// an en dash. At 12 it catches a wrapper that did not exist yet at 9,
+		// because do_shortcode built it at 11. An address the first pass has
+		// already linked no longer looks like a bare address, so the second
+		// pass leaves it alone.
 		add_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'link_embed_urls' ], 9 );
 		add_filter( 'newspack_lite_site_post_content', 'wptexturize' );
 		add_filter( 'newspack_lite_site_post_content', 'convert_smilies', 20 );
@@ -77,6 +80,7 @@ class Lite_Site {
 		add_filter( 'newspack_lite_site_post_content', 'wp_filter_content_tags' );
 		add_filter( 'newspack_lite_site_post_content', 'wp_replace_insecure_home_url' );
 		add_filter( 'newspack_lite_site_post_content', 'do_shortcode', 11 );
+		add_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'link_embed_urls' ], 12 );
 	}
 
 	/**
@@ -2096,9 +2100,12 @@ class Lite_Site {
 	 * embed holds an iframe, which wp_kses() drops, and that is the other
 	 * half of the same rule.
 	 *
-	 * Runs on newspack_lite_site_post_content at priority 9, after do_blocks
-	 * and before wptexturize, so the address it reads is the one the
-	 * publisher wrote rather than a texturized copy of it.
+	 * Runs on newspack_lite_site_post_content twice. At priority 9, after
+	 * do_blocks and before wptexturize, so the address it reads is the one the
+	 * publisher wrote rather than a texturized copy of it. Again at 12, after
+	 * do_shortcode, for a wrapper a shortcode built too late for the first
+	 * pass. A wrapper already holding a link is left alone, so the second pass
+	 * only ever adds what the first could not reach.
 	 *
 	 * @param string $content Post content.
 	 * @return string Content with embed addresses linked.

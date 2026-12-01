@@ -135,4 +135,28 @@ class Test_Lite_Site_Embed extends Lite_Site_TestCase {
 
 		$this->assertStringContainsString( 'href="' . esc_url( $url ) . '"', $content, 'The link should point at the address as written.' );
 	}
+
+	/**
+	 * A wrapper a shortcode builds is linked too.
+	 *
+	 * Shortcodes expand at priority 11, after the pass that reads a rendered
+	 * block, so a wrapper that exists only once a shortcode has run is reached
+	 * by the second pass rather than the first.
+	 */
+	public function test_a_wrapper_a_shortcode_builds_becomes_a_link() {
+		$url = 'https://www.youtube.com/watch?v=fromShortcode';
+
+		add_shortcode(
+			'lite_site_test_embed',
+			function () use ( $url ) {
+				return $this->embed_wrapper( $url );
+			}
+		);
+
+		$content = Lite_Site::clean_content( '[lite_site_test_embed]' );
+
+		remove_shortcode( 'lite_site_test_embed' );
+
+		$this->assertStringContainsString( 'href="' . esc_url( $url ) . '"', $content, 'A wrapper a shortcode built should be a link too.' );
+	}
 }
