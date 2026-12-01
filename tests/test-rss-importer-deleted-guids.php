@@ -753,4 +753,39 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 		$this->assertSame( 0, $result['previously_deleted'], 'Nothing was skipped as deleted.' );
 		$this->assertTrue( $result['up_to_date'], 'An existing entry means the feed is up to date.' );
 	}
+
+	/**
+	 * The skipped count reaches the admin screen, which is the whole point of
+	 * counting it: `last_result` is stored on the feed and passed through the
+	 * REST response unfiltered, so nothing in between can drop the key.
+	 */
+	public function test_the_skipped_count_reaches_the_rest_response() {
+		$feed_id = RSS_Importer::get_feed_id( self::FEED_URL );
+
+		$this->import();
+		wp_delete_post( $this->entry_ids()[0], true );
+
+		wp_set_current_user( $this->author_id );
+		$request = new WP_REST_Request( 'POST', '/newspack-lite-site/v1/rss-feeds/' . $feed_id . '/action' );
+		$request->set_body_params(
+			[
+				'id'     => $feed_id,
+				'action' => 'import',
+			]
+		);
+
+		$data = rest_do_request( $request )->get_data();
+		$row  = null;
+
+		foreach ( $data as $feed ) {
+			if ( $feed_id === $feed['id'] ) {
+				$row = $feed;
+			}
+		}
+
+		$this->assertNotNull( $row, 'The feed should be in the response.' );
+		$this->assertArrayNotHasKey( 'error', $row['last_result'], 'The import should not have errored.' );
+		$this->assertSame( 1, $row['last_result']['previously_deleted'], 'The skipped count should reach the client.' );
+		$this->assertFalse( $row['last_result']['up_to_date'], 'The run should not report itself as up to date.' );
+	}
 }
