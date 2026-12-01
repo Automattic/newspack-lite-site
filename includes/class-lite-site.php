@@ -23,6 +23,28 @@ class Lite_Site {
 	const MAX_DESCENDANTS_CLEARED = 100;
 
 	/**
+	 * The wrapper an unresolved embed leaves, holding nothing but one address.
+	 */
+	private const EMBED_WRAPPER_PATTERN = '#(<div\\b[^>]*class="[^"]*\\bwp-block-embed__wrapper\\b[^"]*"[^>]*>)(\\s*)(https?://[^\\s<"]+)(\\s*)(</div>)#i';
+
+	/**
+	 * Opening sentinel of a stashed address. Q is not a hexadecimal digit, so
+	 * it cannot be confused with the body, and the whole token is upper-case
+	 * letters and digits, which no callback in the content chain rewrites.
+	 */
+	private const EMBED_TOKEN_OPEN = 'NEWSPACKLITEEMBEDQ';
+
+	/**
+	 * Closing sentinel of a stashed address.
+	 */
+	private const EMBED_TOKEN_CLOSE = 'QNEWSPACKLITEEMBED';
+
+	/**
+	 * Matches a stashed address and captures its hexadecimal body.
+	 */
+	private const EMBED_TOKEN_PATTERN = '/NEWSPACKLITEEMBEDQ([0-9A-F]*)QNEWSPACKLITEEMBED/';
+
+	/**
 	 * In-memory cache for the plugin settings option.
 	 *
 	 * @var array|null
@@ -64,14 +86,12 @@ class Lite_Site {
 		/** Add content filters to mimic 'the_content'. See 'wp-includes/default-filters.php' for reference. */
 		add_filter( 'newspack_lite_site_post_content', 'capital_P_dangit', 11 );
 		add_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'do_blocks' ], 9 );
-		// This runs twice, because the two passes see different content. At 9
-		// it is registered after do_blocks, so it reads a rendered block's
-		// address before wptexturize at 10 can turn a double hyphen in it into
-		// an en dash. At 12 it catches a wrapper that did not exist yet at 9,
-		// because do_shortcode built it at 11. An address the first pass has
-		// already linked no longer looks like a bare address, so the second
-		// pass leaves it alone.
-		add_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'link_embed_urls' ], 9 );
+		// An unresolved embed's address is taken out of the chain's way at 9,
+		// registered after do_blocks so it reads rendered blocks, and again at
+		// 12 for a wrapper do_shortcode built at 11. It comes back as a link at
+		// 21, after the last callback below, so nothing between the two can
+		// rewrite the destination or the text the reader sees.
+		add_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'stash_embed_urls' ], 9 );
 		add_filter( 'newspack_lite_site_post_content', 'wptexturize' );
 		add_filter( 'newspack_lite_site_post_content', 'convert_smilies', 20 );
 		add_filter( 'newspack_lite_site_post_content', 'wpautop' );
@@ -80,7 +100,8 @@ class Lite_Site {
 		add_filter( 'newspack_lite_site_post_content', 'wp_filter_content_tags' );
 		add_filter( 'newspack_lite_site_post_content', 'wp_replace_insecure_home_url' );
 		add_filter( 'newspack_lite_site_post_content', 'do_shortcode', 11 );
-		add_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'link_embed_urls' ], 12 );
+		add_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'stash_embed_urls' ], 12 );
+		add_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'link_stashed_embed_urls' ], 21 );
 	}
 
 	/**
@@ -2010,6 +2031,10 @@ class Lite_Site {
 		// Apply the full WP content pipeline without plugin callbacks from the_content.
 		$content = apply_filters( 'newspack_lite_site_post_content', $content );
 
+		// Only reached when the linking pass has been unhooked. Putting the
+		// address back as text keeps a token off the page.
+		$content = self::unstash_embed_urls( $content );
+
 		// Remove HTML comments. The single-token `.` with the `s` modifier stays
 		// linear on an unclosed `<!--`, where alternation-based patterns
 		// backtrack catastrophically and preg_replace returns null.
@@ -2087,7 +2112,7 @@ class Lite_Site {
 	}
 
 	/**
-	 * Turn the bare address an unresolved embed leaves behind into a link.
+	 * Take the address out of an unresolved embed's wrapper and stash it.
 	 *
 	 * A lite page renders an embed block without reaching the provider, so
 	 * the block falls back to printing its address inside the embed wrapper.
@@ -2100,30 +2125,107 @@ class Lite_Site {
 	 * embed holds an iframe, which wp_kses() drops, and that is the other
 	 * half of the same rule.
 	 *
-	 * Runs on newspack_lite_site_post_content twice. At priority 9, after
-	 * do_blocks and before wptexturize, so the address it reads is the one the
-	 * publisher wrote rather than a texturized copy of it. Again at 12, after
-	 * do_shortcode, for a wrapper a shortcode built too late for the first
-	 * pass. A wrapper already holding a link is left alone, so the second pass
-	 * only ever adds what the first could not reach.
+	 * This is the first of two passes. It takes the address out of the wrapper
+	 * and leaves a token of its own in place, so that every callback that runs
+	 * afterwards sees an opaque run of upper-case letters and digits rather
+	 * than an address it might rewrite. link_stashed_embed_urls() turns the
+	 * token into the finished link once the chain is done.
+	 *
+	 * Splitting it this way is what keeps the link honest. Reading the address
+	 * early is not enough on its own: wptexturize rewrites a double hyphen in
+	 * the text as an en dash, do_shortcode expands a bracketed tag inside it,
+	 * and capital_P_dangit rewrites one spelling of WordPress in both the text
+	 * and the address. A token survives all three.
+	 *
+	 * Runs at priority 9, registered after do_blocks so it reads rendered
+	 * blocks, and again at 12 for a wrapper a shortcode built at 11.
 	 *
 	 * @param string $content Post content.
 	 * @return string Content with embed addresses linked.
 	 */
-	public static function link_embed_urls( string $content ): string {
-		return (string) preg_replace_callback(
-			'#(<div\b[^>]*class="[^"]*\bwp-block-embed__wrapper\b[^"]*"[^>]*>)(\s*)(https?://[^\s<"]+)(\s*)(</div>)#i',
+	public static function stash_embed_urls( string $content ): string {
+		$stashed = preg_replace_callback(
+			self::EMBED_WRAPPER_PATTERN,
 			static function ( $matches ) {
 				$url = html_entity_decode( $matches[3], ENT_QUOTES, 'UTF-8' );
 
-				return $matches[1] . $matches[2] . sprintf(
-					'<a href="%s">%s</a>',
-					esc_url( $url ),
-					esc_html( $url )
-				) . $matches[4] . $matches[5];
+				return $matches[1] . $matches[2] . self::EMBED_TOKEN_OPEN
+					. strtoupper( bin2hex( $url ) )
+					. self::EMBED_TOKEN_CLOSE . $matches[4] . $matches[5];
 			},
 			$content
 		);
+
+		// A pattern failure returns null. Handing back the content unchanged
+		// costs a link; casting null to a string would cost the article.
+		return null === $stashed ? $content : $stashed;
+	}
+
+	/**
+	 * Turn each stashed address into a link.
+	 *
+	 * Runs after the last callback in the chain, so the address it writes is
+	 * the one the publisher wrote and no later callback can rewrite either the
+	 * destination or the text the reader sees.
+	 *
+	 * @param string $content Post content.
+	 * @return string Content with the stashed addresses linked.
+	 */
+	public static function link_stashed_embed_urls( string $content ): string {
+		$linked = preg_replace_callback(
+			self::EMBED_TOKEN_PATTERN,
+			static function ( $matches ) {
+				$url = self::decode_embed_token( $matches[1] );
+
+				return '' === $url ? '' : sprintf(
+					'<a href="%s">%s</a>',
+					esc_url( $url ),
+					esc_html( $url )
+				);
+			},
+			$content
+		);
+
+		return null === $linked ? $content : $linked;
+	}
+
+	/**
+	 * Put a stashed address back as plain text.
+	 *
+	 * The safety net for a token that reaches the end of the chain with no
+	 * link made, which happens when a publisher unhooks the linking pass. An
+	 * address as text is what a lite page showed before either pass existed; a
+	 * token on the page would be worse than both.
+	 *
+	 * @param string $content Post content.
+	 * @return string Content with any stashed address back as text.
+	 */
+	private static function unstash_embed_urls( string $content ): string {
+		$plain = preg_replace_callback(
+			self::EMBED_TOKEN_PATTERN,
+			static function ( $matches ) {
+				return esc_html( self::decode_embed_token( $matches[1] ) );
+			},
+			$content
+		);
+
+		return null === $plain ? $content : $plain;
+	}
+
+	/**
+	 * Read an address back out of a stash token.
+	 *
+	 * @param string $hex The token's hexadecimal body.
+	 * @return string The address, or an empty string when it cannot be read.
+	 */
+	private static function decode_embed_token( string $hex ): string {
+		if ( '' === $hex || 0 !== strlen( $hex ) % 2 ) {
+			return '';
+		}
+
+		$url = hex2bin( strtolower( $hex ) );
+
+		return is_string( $url ) ? $url : '';
 	}
 
 	/**

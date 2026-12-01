@@ -112,10 +112,6 @@ class Test_Lite_Site_Embed extends Lite_Site_TestCase {
 	 * destination the publisher never wrote, while still reading as the
 	 * one they did. Base64url video IDs carry hyphens often enough that
 	 * this is ordinary content, not a corner case.
-	 *
-	 * Only the destination is pinned here. wptexturize still runs after this
-	 * pass and rewrites the anchor's visible text, so a reader who copies the
-	 * text rather than following the link gets the en dash form.
 	 */
 	public function test_a_double_hyphen_in_the_address_reaches_the_link() {
 		$url = 'https://www.youtube.com/watch?v=aB--cDeFgHi';
@@ -123,6 +119,8 @@ class Test_Lite_Site_Embed extends Lite_Site_TestCase {
 		$content = Lite_Site::clean_content( $this->embed_wrapper( $url ) );
 
 		$this->assertStringContainsString( 'href="' . esc_url( $url ) . '"', $content, 'The link should point at the address as written.' );
+		$this->assertStringContainsString( '>' . esc_html( $url ) . '</a>', $content, 'The link should read as the address as written.' );
+		$this->assertStringNotContainsString( '&#8211;', $content, 'Nothing should have been texturized into an en dash.' );
 	}
 
 	/**
@@ -158,5 +156,52 @@ class Test_Lite_Site_Embed extends Lite_Site_TestCase {
 		remove_shortcode( 'lite_site_test_embed' );
 
 		$this->assertStringContainsString( 'href="' . esc_url( $url ) . '"', $content, 'A wrapper a shortcode built should be a link too.' );
+	}
+
+	/**
+	 * One spelling of WordPress in the address survives.
+	 *
+	 * The capital_P_dangit callback runs at priority 11 and is a blind string
+	 * replacement, so before the address was stashed it rewrote the
+	 * destination itself.
+	 */
+	public function test_a_mis_cased_wordpress_in_the_address_survives() {
+		// The W is passed in rather than written into the address. The coding
+		// standard ships a fixer that corrects this spelling wherever it appears
+		// in source, and a corrected fixture would invert the test.
+		$url = sprintf( 'https://example.test/(%sordpress)/x', 'W' );
+
+		$content = Lite_Site::clean_content( $this->embed_wrapper( $url ) );
+
+		$this->assertStringContainsString( 'href="' . esc_url( $url ) . '"', $content, 'The link should point at the address as written.' );
+		$this->assertStringNotContainsString( '(WordPress)', $content, 'The address should not have been re-spelled.' );
+	}
+
+	/**
+	 * A bracketed shortcode tag in the address is not expanded inside the link.
+	 */
+	public function test_a_shortcode_tag_in_the_address_is_not_expanded() {
+		add_shortcode(
+			'lite_site_test_tag',
+			static function () {
+				return 'EXPANDED';
+			} 
+		);
+
+		$content = Lite_Site::clean_content( $this->embed_wrapper( 'https://example.test/[lite_site_test_tag]/x' ) );
+
+		remove_shortcode( 'lite_site_test_tag' );
+
+		$this->assertStringNotContainsString( 'EXPANDED', $content, 'The shortcode should not run inside the address.' );
+		$this->assertStringContainsString( '[lite_site_test_tag]', $content, 'The address should still read as written.' );
+	}
+
+	/**
+	 * A stashed address never reaches the page as a token.
+	 */
+	public function test_no_stash_token_reaches_the_page() {
+		$content = Lite_Site::clean_content( $this->embed_wrapper( 'https://example.test/ok' ) );
+
+		$this->assertStringNotContainsString( 'NEWSPACKLITEEMBED', $content, 'The stash token should never be shown to a reader.' );
 	}
 }
