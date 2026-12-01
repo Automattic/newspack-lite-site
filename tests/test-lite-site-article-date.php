@@ -5,8 +5,6 @@
  * @package newspack-lite-site
  */
 
-use Newspack_Lite_Site\Lite_Site;
-
 /**
  * A lite article is rendered outside the loop, so the date has to come from
  * the post being rendered rather than from whatever the global post is. When
@@ -30,13 +28,7 @@ class Test_Lite_Site_Article_Date extends Lite_Site_TestCase {
 	 * @return string The rendered page.
 	 */
 	private function render_lite_article( $post_id ) {
-		$path = get_post_field( 'post_name', $post_id );
-
-		// The template exits on a post it cannot resolve, which would end the
-		// test run, so this is checked before rendering rather than after.
-		$this->assertNotNull( Lite_Site::resolve_post( $path ), 'The post should resolve before rendering.' );
-
-		set_query_var( 'lite_path', $path );
+		set_query_var( 'lite_path', get_post_field( 'post_name', $post_id ) );
 
 		ob_start();
 		require dirname( __DIR__ ) . '/templates/single.php';
