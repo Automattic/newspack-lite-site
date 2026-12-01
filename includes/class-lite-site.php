@@ -505,6 +505,11 @@ class Lite_Site {
 
 		$total = $sticky_total + (int) $rest->found_posts;
 
+		// A page comes up short when it held a post the reader is kept from.
+		// A restriction is answered per post rather than queried, so the page
+		// count above still counts it.
+		$posts = self::exclude_restricted_posts( $posts );
+
 		return [
 			'posts'       => $posts,
 			'total_pages' => max( 1, (int) ceil( $total / $per_page ) ),
@@ -1171,12 +1176,28 @@ class Lite_Site {
 			exit;
 		}
 
-		$cache_key = self::get_request_page_cache_key();
-		$cached    = '' !== $cache_key ? get_transient( $cache_key ) : false;
+		// Settled before the cache is consulted, not just before it is filled:
+		// a post can start carrying a restriction after its page was stored,
+		// and the stored copy would otherwise be served until it expires.
+		$post_id   = self::request_post_id();
+		$cacheable = ! $post_id || self::is_post_page_cacheable( $post_id );
 
-		if ( false !== $cached ) {
-			echo $cached; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Output is fully escaped at the template level.
-			exit;
+		$cache_key = self::get_request_page_cache_key();
+
+		if ( $cacheable ) {
+			$cached = '' !== $cache_key ? get_transient( $cache_key ) : false;
+
+			if ( false !== $cached ) {
+				echo $cached; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Output is fully escaped at the template level.
+				exit;
+			}
+		} else {
+			// What keeps the page out of the transient has to keep it out of
+			// any page cache sitting in front of the site as well.
+			if ( function_exists( 'batcache_cancel' ) ) {
+				batcache_cancel();
+			}
+			nocache_headers();
 		}
 
 		echo self::cache_single_page( $cache_key ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Output is fully escaped at the template level.
@@ -1194,8 +1215,7 @@ class Lite_Site {
 			return home_url( '/' );
 		}
 
-		$path    = get_query_var( 'lite_path' );
-		$post_id = is_string( $path ) && '' !== $path ? self::lookup_post_id( $path ) : 0;
+		$post_id = self::request_post_id();
 		$post    = $post_id ? get_post( $post_id ) : null;
 
 		if ( ! $post || 'publish' !== $post->post_status || ! in_array( $post->post_type, self::get_supported_post_types(), true ) ) {
@@ -1429,6 +1449,14 @@ class Lite_Site {
 			if ( 'wordpress_test_cookie' !== $name && preg_match( '/^(?:wp|wordpress|comment_author)/', (string) $name ) ) {
 				return false;
 			}
+		}
+
+		// Asked of the post itself, not of the reader, so the answer does not
+		// turn on who filled the cache: a post carrying a restriction for
+		// anyone is never stored.
+		$post_id = self::request_post_id();
+		if ( $post_id && ! self::is_post_page_cacheable( $post_id ) ) {
+			return false;
 		}
 
 		return true;
@@ -1805,7 +1833,84 @@ class Lite_Site {
 			return null;
 		}
 
+		// A lite page prints post content with none of the full site's gating
+		// layer, so this check is all that stands between a restricted post
+		// and the reader.
+		if ( self::is_post_restricted( $post->ID ) ) {
+			return null;
+		}
+
 		return self::passes_term_filters( $post ) ? $post : null;
+	}
+
+	/**
+	 * Whether the reader this page is rendered for is kept from the post's
+	 * content on the full site.
+	 *
+	 * Newspack's content gates and its WooCommerce Memberships integration
+	 * answer this. Where neither is present the filter goes unanswered and no
+	 * post is restricted.
+	 *
+	 * An article page is rendered as a signed-out reader whoever asked for it
+	 * (see cache_single_page()), so there the answer is the signed-out one and
+	 * the same for every reader. The listing is rendered for the reader at
+	 * hand, so a reader allowed past a restriction can see a post listed whose
+	 * page then refuses them. That way round is the safe one: no reader is
+	 * shown content a signed-out visitor would be kept from.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool
+	 */
+	public static function is_post_restricted( $post_id ) {
+		/** This filter is documented in newspack-plugin, Content_Gate::is_post_restricted(). */
+		return (bool) apply_filters( 'newspack_is_post_restricted', false, (int) $post_id );
+	}
+
+	/**
+	 * Whether a rendered lite page for the post may be stored in the page cache.
+	 *
+	 * This asks whether the post carries a restriction for anyone, not
+	 * whether it is restricted for the reader at hand. The cache is keyed by
+	 * address alone and shared by every reader, and a restriction can start
+	 * or stop applying without the post being saved, which is what clears its
+	 * cached page. So a post that carries one is rendered fresh every time.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return bool
+	 */
+	public static function is_post_page_cacheable( $post_id ) {
+		/** This filter is documented in newspack-plugin, Content_Gate::post_has_restrictions(). */
+		return ! apply_filters( 'newspack_post_has_restrictions', false, (int) $post_id );
+	}
+
+	/**
+	 * The ID of the post the current lite request is for.
+	 *
+	 * The path lookup is cached, so asking more than once in a request is
+	 * cheap. The post is returned whatever its status: callers check it.
+	 *
+	 * @return int The post ID, or 0 when the request is not for one.
+	 */
+	private static function request_post_id(): int {
+		$path = get_query_var( 'lite_path' );
+		return is_string( $path ) && '' !== $path ? self::lookup_post_id( $path ) : 0;
+	}
+
+	/**
+	 * Drop the posts the reader is kept from out of a listing.
+	 *
+	 * @param \WP_Post[] $posts Posts as queried.
+	 * @return \WP_Post[] The posts the reader may see, re-indexed from zero.
+	 */
+	public static function exclude_restricted_posts( array $posts ) {
+		return array_values(
+			array_filter(
+				$posts,
+				static function ( $post ) {
+					return ! self::is_post_restricted( $post->ID );
+				}
+			)
+		);
 	}
 
 	/**

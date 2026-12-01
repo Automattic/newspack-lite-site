@@ -390,4 +390,23 @@ class Test_Lite_Site_Cached_Page extends Lite_Site_TestCase {
 			'default port spelled out' => [ 'https://lite-site.example.test:443', 'https://lite-site.example.test/lite/a-story' ],
 		];
 	}
+
+	/**
+	 * A post carrying a restriction for anyone is rendered fresh every time.
+	 * The key is the address alone, so a stored copy would outlive the
+	 * restriction being applied or lifted.
+	 */
+	public function test_a_post_carrying_restrictions_is_never_cached() {
+		$output = Lite_Site::cache_single_page( $this->cache_key );
+		$this->assertNotFalse( get_transient( $this->cache_key ), 'A post with no restriction is stored.' );
+		$this->assertStringContainsString( 'Story copy.', $output, 'The page renders.' );
+
+		delete_transient( $this->cache_key );
+		add_filter( 'newspack_post_has_restrictions', '__return_true' );
+
+		$output = Lite_Site::cache_single_page( $this->cache_key );
+
+		$this->assertStringContainsString( 'Story copy.', $output, 'The page still renders for the reader asking for it.' );
+		$this->assertFalse( get_transient( $this->cache_key ), 'Nothing is stored for a post that carries a restriction.' );
+	}
 }
