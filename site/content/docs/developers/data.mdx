@@ -3,7 +3,7 @@ title: Data
 description: What Lite Site stores, for queries, migrations, and reports, and how to remove all of it.
 ---
 
-Lite Site keeps its data in standard WordPress storage, so any tool that reads WordPress can read it. Settings, the RSS feed list, a record of permanently deleted RSS entries, a record that Lite Site has been turned on and the article cache generation sit in five options. Imported RSS items are posts of a custom post type. Short-lived caches are transients and object cache entries, and the RSS import runs on WordPress cron.
+Lite Site keeps its data in standard WordPress storage, so any tool that reads WordPress can read it. Settings, the RSS feed list, a record that Lite Site has been turned on and the article cache generation sit in four options, and each permanently deleted RSS entry is remembered in an option of its own. Imported RSS items are posts of a custom post type. Short-lived caches are transients and object cache entries, and the RSS import runs on WordPress cron.
 
 This page lists the names to use when querying that data directly, in a migration or a report. Use the settings screens or the REST API when possible.
 
@@ -79,9 +79,15 @@ While a feed imports, a transient named `nls_rss_importing_` plus the feed ID ho
 
 An import skips an item it has seen before by looking up its GUID against the entries that already exist. That query has no feed clause, so the same item carried by two feeds is imported once.
 
-Permanently deleting an entry takes its `_rss_import_guid` meta with it, which would make the item look new. So the deletion is recorded in a second option, `newspack_lite_site_rss_deleted_guids`, stored as `[ md5( <GUID> ) => <feed ID> ]` and not autoloaded. An import treats a recorded GUID as already imported, reading the whole record rather than one feed's part of it, to match the query it extends: a deletion covers the item, not one feed's copy of it. The feed ID is kept so that adding a feed can drop what an earlier copy of the same URL recorded, and so the record says where each deletion came from.
+Permanently deleting an entry takes its `_rss_import_guid` meta with it, which would make the item look new. So each deletion is recorded as its own option, named `nls_rss_deleted_` plus the md5 of the item's GUID, holding the ID of the feed that recorded it, and not autoloaded.
 
-The record holds up to 2,000 deletions in total, dropping the oldest first, and an emptied record is deleted rather than stored as an empty row. An entry whose key or value is not a 32-character hash is dropped on read, so a hand-edited row, or one left by an earlier shape of this option, degrades to a partial record instead of raising inside the deletion hook.
+A row each rather than one shared row, because the entries screen sends a bulk delete as concurrent requests: a shared row would be read and rewritten by each of them and keep only the last write, losing the rest. Separate rows do not contend, and recording a GUID is idempotent, so no lock is needed.
+
+An import treats a recorded GUID as already imported, and it checks every feed's records rather than one feed's, to match the query it extends: a deletion covers the item, not one feed's copy of it. The feed ID is kept so that adding a feed can drop what an earlier copy of the same URL recorded, and so the record says where each deletion came from.
+
+An import reads only the rows for the GUIDs in the batch it is checking, primed in one query with `wp_prime_option_caches()`.
+
+The record holds up to 2,000 deletions in total. Once it is past that, the oldest rows are deleted, ordered by `option_id`, which is assigned when a row is inserted. Recording a GUID that is already in the record replaces its row rather than updating it, so that it counts as the most recent deletion. A row whose value is not a 32-character hash is skipped on read, so a hand-edited or half-written row costs that one suppression and nothing else.
 
 Adding a feed is the only thing that clears the record, and it clears what the same feed ID recorded before. Removing a feed leaves its deletions in place: the feed recorded against a deletion is whichever feed's import created the entry, every other feed carrying the item was deduplicated away and appears nowhere, so dropping a removed feed's deletions would hand the item back to feeds that are still listing it.
 
@@ -108,7 +114,7 @@ Address lookups don't depend on the settings or the generation, so a settings sa
 
 A second object cache group, `newspack-lite-site`, holds lookups for the admin screens, under keys that start with `entry_tags:` and `entry_feed_urls:`.
 
-If the site has a persistent object cache, transients live there and not in the options table. With a persistent object cache, the rewrite flag and the `newspack-lite-site` group entries never expire, and address lookups last up to 3 hours (5 minutes when nothing was found). The `wp cache flush` in step 6 clears them, along with the whole site's object cache.
+If the site has a persistent object cache, transients live there and not in the options table. With a persistent object cache, the rewrite flag and the `newspack-lite-site` group entries never expire, and address lookups last up to 3 hours (5 minutes when nothing was found). The `wp cache flush` in step 7 clears them, along with the whole site's object cache.
 
 ## Remove everything
 
@@ -137,17 +143,22 @@ Deactivating or deleting the plugin leaves its data in place. Lite Site has no u
    wp cron event delete newspack_lite_site_rss_import
    ```
 
-4. Delete the five options.
+4. Delete the four named options.
 
    ```bash
    wp option delete newspack_lite_site_settings
    wp option delete newspack_lite_site_rss_importer
-   wp option delete newspack_lite_site_rss_deleted_guids
    wp option delete newspack_lite_site_was_enabled
    wp option delete newspack_lite_site_page_cache_generation
    ```
 
-5. Delete the cached articles and the other transients, which all start with `nls_`. This matches the options table only.
+5. Delete the record of permanently deleted RSS entries, which is one option per deletion. This matches the options table only.
+
+   ```bash
+   wp db query "DELETE FROM $(wp db prefix)options WHERE option_name LIKE 'nls\_rss\_deleted\_%'"
+   ```
+
+6. Delete the cached articles and the other transients, which all start with `nls_`. This matches the options table only.
 
    ```bash
    wp db query "DELETE FROM $(wp db prefix)options WHERE option_name LIKE '\_transient\_nls\_%' OR option_name LIKE '\_transient\_timeout\_nls\_%'"
@@ -159,7 +170,7 @@ Deactivating or deleting the plugin leaves its data in place. Lite Site has no u
    wp transient list --search='nls_*' --fields=name --format=csv | tail -n +2 | xargs -r -n1 wp transient delete
    ```
 
-6. Clear the object cache, which clears it for the whole site, then refresh the rewrite rules so the Lite Site address stops resolving.
+7. Clear the object cache, which clears it for the whole site, then refresh the rewrite rules so the Lite Site address stops resolving.
 
    ```bash
    wp cache flush

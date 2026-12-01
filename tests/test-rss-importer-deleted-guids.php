@@ -72,7 +72,7 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 		remove_filter( 'pre_http_request', [ $this, 'serve_stub_feed' ], 1 );
 		remove_filter( 'wp_feed_cache_transient_lifetime', '__return_zero' );
 		delete_option( RSS_Importer::FEEDS_OPTION_NAME );
-		delete_option( RSS_Importer::DELETED_GUIDS_OPTION_NAME );
+		$this->clear_record();
 		parent::tear_down();
 	}
 
@@ -257,7 +257,43 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 	 * @return array<string, string> Map of md5( GUID ) to the feed ID that recorded it.
 	 */
 	private function record() {
-		return self::invoke_private( RSS_Importer::class, 'get_deleted_guids' );
+		global $wpdb;
+
+		$prefix = RSS_Importer::DELETED_GUID_OPTION_PREFIX;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC",
+				$wpdb->esc_like( $prefix ) . '%'
+			)
+		);
+
+		$record = [];
+		foreach ( $rows as $row ) {
+			$record[ substr( $row->option_name, strlen( $prefix ) ) ] = $row->option_value;
+		}
+
+		return $record;
+	}
+
+	/**
+	 * Write one record row directly, for seeding.
+	 *
+	 * @param string $hash    md5 of a GUID.
+	 * @param string $feed_id The feed that recorded it.
+	 */
+	private function seed_record( $hash, $feed_id ) {
+		add_option( RSS_Importer::DELETED_GUID_OPTION_PREFIX . $hash, $feed_id, '', false );
+	}
+
+	/**
+	 * Remove every record row.
+	 */
+	private function clear_record() {
+		foreach ( array_keys( $this->record() ) as $hash ) {
+			delete_option( RSS_Importer::DELETED_GUID_OPTION_PREFIX . $hash );
+		}
 	}
 
 	/**
@@ -550,14 +586,8 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 		$feed_id = RSS_Importer::get_feed_id( self::FEED_URL );
 
 		// The item is already recorded, with a later deletion behind it.
-		update_option(
-			RSS_Importer::DELETED_GUIDS_OPTION_NAME,
-			[
-				md5( self::ITEM_GUID )    => $feed_id,
-				md5( 'a later deletion' ) => $feed_id,
-			],
-			false
-		);
+		$this->seed_record( md5( self::ITEM_GUID ), $feed_id );
+		$this->seed_record( md5( 'a later deletion' ), $feed_id );
 
 		// An entry for the same item, created directly, since an import would
 		// skip it while it is recorded.
@@ -579,13 +609,10 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 	 */
 	public function test_the_record_is_capped() {
 		$feed_id = RSS_Importer::get_feed_id( self::FEED_URL );
-		$filler  = [];
 
 		for ( $i = 0; $i < RSS_Importer::MAX_DELETED_GUIDS; $i++ ) {
-			$filler[ md5( 'filler-' . $i ) ] = $feed_id;
+			$this->seed_record( md5( 'filler-' . $i ), $feed_id );
 		}
-
-		update_option( RSS_Importer::DELETED_GUIDS_OPTION_NAME, $filler, false );
 
 		$this->import();
 		wp_delete_post( $this->entry_ids()[0], true );
@@ -645,19 +672,19 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 		$autoload = $wpdb->get_var(
 			$wpdb->prepare(
 				"SELECT autoload FROM {$wpdb->options} WHERE option_name = %s",
-				RSS_Importer::DELETED_GUIDS_OPTION_NAME
+				RSS_Importer::DELETED_GUID_OPTION_PREFIX . md5( self::ITEM_GUID )
 			)
 		);
 
-		$this->assertNotEmpty( $autoload, 'The option should exist after a deletion.' );
+		$this->assertNotEmpty( $autoload, 'The row should exist after a deletion.' );
 		$this->assertNotContains( $autoload, [ 'yes', 'on' ], 'The record should not be autoloaded.' );
 	}
 
 	/**
-	 * An emptied record is removed rather than left as an empty row, since the
-	 * plugin has no uninstall step.
+	 * Clearing the record removes its rows rather than leaving them empty,
+	 * since the plugin has no uninstall step.
 	 */
-	public function test_an_emptied_record_is_deleted() {
+	public function test_a_cleared_record_leaves_no_rows() {
 		$this->import();
 		wp_delete_post( $this->entry_ids()[0], true );
 
@@ -667,8 +694,8 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 
 		$this->assertSame( [], $this->record(), 'The record should be empty.' );
 		$this->assertFalse(
-			get_option( RSS_Importer::DELETED_GUIDS_OPTION_NAME, false ),
-			'An empty record should leave no row behind.'
+			get_option( RSS_Importer::DELETED_GUID_OPTION_PREFIX . md5( self::ITEM_GUID ), false ),
+			'Clearing should leave no row behind.'
 		);
 	}
 
@@ -688,37 +715,29 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * A corrupted record degrades to a partial one instead of raising inside
-	 * the deletion hook, where it would stop an editor deleting anything.
+	 * A row whose value is not a feed ID is ignored rather than trusted.
+	 *
+	 * With a row per deletion there is nothing to corrupt collectively: a row
+	 * the importer did not write is skipped on read, so a hand-edited or
+	 * half-written row costs that one suppression and nothing else.
 	 */
-	public function test_a_corrupted_record_does_not_break_deletion() {
+	public function test_a_row_with_a_junk_value_is_ignored() {
 		$feed_id = RSS_Importer::get_feed_id( self::FEED_URL );
 
-		update_option(
-			RSS_Importer::DELETED_GUIDS_OPTION_NAME,
-			[
-				md5( 'some other deleted item' )    => $feed_id,
-				md5( 'an entry with a junk value' ) => [ 'not', 'a', 'feed', 'id' ],
-				'not-a-hash'                        => $feed_id,
-				md5( 'a value that is no feed' )    => 'also-not-a-hash',
-			],
-			false
+		// Names this feed's item, so it would suppress it if it were trusted.
+		$this->seed_record( md5( self::ITEM_GUID ), 'not-a-feed-id' );
+
+		$result = $this->import();
+
+		$this->assertSame( 1, $result['imported'], 'A value that is not a feed ID should not suppress the item.' );
+
+		wp_delete_post( $this->entry_ids()[0], true );
+
+		$this->assertSame(
+			[ md5( self::ITEM_GUID ) => $feed_id ],
+			$this->record(),
+			'Deleting the entry should write a sound value over it.'
 		);
-
-		$this->import();
-		$entry_id = $this->entry_ids()[0];
-
-		wp_delete_post( $entry_id, true );
-
-		$this->assertCount( 0, $this->entry_ids(), 'The entry should still have been deleted.' );
-
-		$record = $this->record();
-
-		$this->assertArrayHasKey( md5( self::ITEM_GUID ), $record, 'The deletion should still have been recorded.' );
-		$this->assertArrayHasKey( md5( 'some other deleted item' ), $record, 'The sound part of the record should survive.' );
-		$this->assertArrayNotHasKey( md5( 'an entry with a junk value' ), $record, 'A value of the wrong type should be dropped.' );
-		$this->assertArrayNotHasKey( 'not-a-hash', $record, 'A key that is not a hash should be dropped.' );
-		$this->assertArrayNotHasKey( md5( 'a value that is no feed' ), $record, 'A value that is no feed ID should be dropped.' );
 	}
 
 	/**
@@ -787,5 +806,40 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 		$this->assertArrayNotHasKey( 'error', $row['last_result'], 'The import should not have errored.' );
 		$this->assertSame( 1, $row['last_result']['previously_deleted'], 'The skipped count should reach the client.' );
 		$this->assertFalse( $row['last_result']['up_to_date'], 'The run should not report itself as up to date.' );
+	}
+
+	/**
+	 * Recording one deletion leaves every other deletion's storage untouched.
+	 *
+	 * This is what makes a bulk delete safe. The entries screen sends those
+	 * deletions as concurrent requests, and the earlier shape of this record
+	 * held them all in one option that each request read and rewrote whole, so
+	 * the last write won and the rest were lost. A row each cannot contend.
+	 * Asserted on the row identity, because a shared structure would have been
+	 * rewritten here and a separate row is not.
+	 */
+	public function test_recording_a_deletion_does_not_touch_other_rows() {
+		global $wpdb;
+
+		$feed_id = RSS_Importer::get_feed_id( self::FEED_URL );
+		$other   = md5( 'a deletion from another request' );
+
+		$this->seed_record( $other, $feed_id );
+
+		$name = RSS_Importer::DELETED_GUID_OPTION_PREFIX . $other;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$before = $wpdb->get_var( $wpdb->prepare( "SELECT option_id FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+
+		$this->import();
+		wp_delete_post( $this->entry_ids()[0], true );
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$after = $wpdb->get_var( $wpdb->prepare( "SELECT option_id FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+
+		$this->assertNotEmpty( $before, 'The other deletion should have been seeded.' );
+		$this->assertSame( $before, $after, 'Recording a deletion should not rewrite another one.' );
+		$this->assertArrayHasKey( $other, $this->record(), 'The other deletion should survive.' );
+		$this->assertArrayHasKey( md5( self::ITEM_GUID ), $this->record(), 'And the new one should be recorded.' );
 	}
 }

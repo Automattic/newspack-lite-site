@@ -26,7 +26,7 @@ const NEWSPACK_LS_SCREENSHOTS_THEME = 'newspack-theme';
 
 const NEWSPACK_LS_SCREENSHOTS_SETTINGS_OPTION = 'newspack_lite_site_settings';
 const NEWSPACK_LS_SCREENSHOTS_FEEDS_OPTION    = 'newspack_lite_site_rss_importer';
-const NEWSPACK_LS_SCREENSHOTS_DELETED_GUIDS_OPTION = 'newspack_lite_site_rss_deleted_guids';
+const NEWSPACK_LS_SCREENSHOTS_DELETED_GUID_PREFIX = 'nls_rss_deleted_';
 const NEWSPACK_LS_SCREENSHOTS_CRON_HOOK       = 'newspack_lite_site_rss_import';
 const NEWSPACK_LS_SCREENSHOTS_ENTRY_TYPE      = 'nls_rss_entry';
 const NEWSPACK_LS_SCREENSHOTS_SUBTITLE        = 'newspack_post_subtitle';
@@ -998,6 +998,16 @@ function newspack_ls_screenshots_remove( $everything ) {
 			}
 		)
 	);
+	// Collected before the deletions, because force-deleting an imported entry
+	// records it as deleted for good and takes its GUID meta with it.
+	$nls_seeded_guids = [];
+	foreach ( $posts as $post_id ) {
+		$nls_guid = get_post_meta( $post_id, '_rss_import_guid', true );
+		if ( is_string( $nls_guid ) && '' !== $nls_guid ) {
+			$nls_seeded_guids[] = $nls_guid;
+		}
+	}
+
 	foreach ( $posts as $post_id ) {
 		if ( 'attachment' === get_post_type( $post_id ) ) {
 			wp_delete_attachment( $post_id, true );
@@ -1043,9 +1053,12 @@ function newspack_ls_screenshots_remove( $everything ) {
 		$state['feeds'] = [];
 	}
 	// Force-deleting the seeded entries above records them as deleted for good,
-	// which would suppress them if the seed ran again. The seed owns this
-	// option on a screenshot box, so it goes with the rest of what was seeded.
-	delete_option( NEWSPACK_LS_SCREENSHOTS_DELETED_GUIDS_OPTION );
+	// which would suppress them if the seed ran again. Only the rows for the
+	// GUIDs this seed created are removed, so a run on a box that carries real
+	// deletions leaves those alone.
+	foreach ( $nls_seeded_guids as $nls_seeded_guid ) {
+		delete_option( NEWSPACK_LS_SCREENSHOTS_DELETED_GUID_PREFIX . md5( $nls_seeded_guid ) );
+	}
 	if ( $state ) {
 		newspack_ls_screenshots_save_state( $state );
 	}

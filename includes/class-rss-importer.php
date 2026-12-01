@@ -32,14 +32,19 @@ class RSS_Importer {
 	 * from the feed configurations so that saving a feed from the admin screens
 	 * cannot drop it.
 	 *
-	 * Shape: `[ md5( GUID ) => feed ID that recorded it ]`. The record is read
-	 * across every feed, because deduplication already treats a GUID as the
-	 * identity of an item rather than of one feed's copy of it. The feed ID is
-	 * kept so that adding a feed can drop what an earlier copy of the same URL
-	 * recorded, which is the one way back for an item deleted by mistake. See
-	 * get_existing_guids() and rest_add_feed().
+	 * One option per deletion, named with this prefix plus the md5 of the
+	 * item's GUID, holding the ID of the feed that recorded it.
+	 *
+	 * A row each rather than one shared row, because the admin screen sends a
+	 * bulk delete as concurrent requests and a shared row would keep only the
+	 * last write. The record is read across every feed, because deduplication
+	 * already treats a GUID as the identity of an item rather than of one
+	 * feed's copy of it. The feed ID is kept so that adding a feed can drop
+	 * what an earlier copy of the same URL recorded, which is the one way back
+	 * for an item deleted by mistake. See get_existing_guids() and
+	 * rest_add_feed().
 	 */
-	const DELETED_GUIDS_OPTION_NAME = 'newspack_lite_site_rss_deleted_guids';
+	const DELETED_GUID_OPTION_PREFIX = 'nls_rss_deleted_';
 
 	/**
 	 * Transient key prefix for per-RSS-feed import locks.
@@ -637,51 +642,106 @@ class RSS_Importer {
 	}
 
 	/**
-	 * Get the record of deleted entries.
+	 * Look up which of these GUIDs have been deleted for good.
 	 *
-	 * Entries whose key or value is not a 32-character hash are dropped, so a
-	 * corrupted or hand-edited row, or one left by an earlier shape of this
-	 * option, degrades to a partial record instead of raising inside the
-	 * deletion hook, where it would stop an editor deleting anything at all.
-	 * Dropping them on read also keeps the cap counting real deletions, and
-	 * leaves nothing that no feed ID can ever match and so nothing could clear.
+	 * Only the rows for the GUIDs asked about are read, primed in one query,
+	 * so the cost follows the size of the batch and not the size of the
+	 * record. A row whose value is not a feed ID is skipped, so a hand-edited
+	 * or half-written row costs that one suppression and raises nothing inside
+	 * the deletion hook, where it would stop an editor deleting anything.
 	 *
+	 * @param string[] $hashes md5 hashes of the GUIDs to look up.
 	 * @return array<string, string> Map of md5( GUID ) to the feed ID that recorded it.
 	 */
-	private static function get_deleted_guids(): array {
-		$option = get_option( self::DELETED_GUIDS_OPTION_NAME, [] );
-
-		if ( ! is_array( $option ) ) {
+	private static function get_deleted_guids( array $hashes ): array {
+		if ( empty( $hashes ) ) {
 			return [];
 		}
 
-		return array_filter(
-			$option,
-			static function ( $recorded_by, $hash ) {
-				return is_string( $hash ) && is_string( $recorded_by )
-					&& 1 === preg_match( '/^[a-f0-9]{32}$/', $hash )
-					&& 1 === preg_match( '/^[a-f0-9]{32}$/', $recorded_by );
+		$names = array_map(
+			static function ( $hash ) {
+				return self::DELETED_GUID_OPTION_PREFIX . $hash;
 			},
-			ARRAY_FILTER_USE_BOTH
+			$hashes
 		);
+
+		// One query for the batch, after which each get_option() is a cache
+		// read. Needs WordPress 6.4; the plugin requires 6.6.
+		wp_prime_option_caches( $names );
+
+		$deleted = [];
+
+		foreach ( $hashes as $hash ) {
+			$recorded_by = get_option( self::DELETED_GUID_OPTION_PREFIX . $hash, '' );
+
+			if ( is_string( $recorded_by ) && 1 === preg_match( '/^[a-f0-9]{32}$/', $recorded_by ) ) {
+				$deleted[ $hash ] = $recorded_by;
+			}
+		}
+
+		return $deleted;
 	}
 
 	/**
-	 * Persist the record of deleted entries.
+	 * Record one deleted entry.
 	 *
-	 * Stored without autoload: only an import and a feed change read it. An
-	 * empty record is removed rather than stored, since the plugin has no
-	 * uninstall step and the documented cleanup lists options by name.
+	 * Each deletion is its own option row, which is what makes a bulk delete
+	 * safe: the admin screen sends those deletions as concurrent requests, and
+	 * a single shared row would lose every write but the last. Separate rows
+	 * do not contend, and adding a hash to the record is idempotent, so no
+	 * lock is needed. Stored without autoload: only an import reads them.
 	 *
-	 * @param array<string, string> $deleted Map of md5( GUID ) to feed ID.
+	 * @param string $hash    md5 of the item's GUID.
+	 * @param string $feed_id The feed that recorded it.
 	 */
-	private static function save_deleted_guids( array $deleted ): void {
-		if ( empty( $deleted ) ) {
-			delete_option( self::DELETED_GUIDS_OPTION_NAME );
+	private static function save_deleted_guid( string $hash, string $feed_id ): void {
+		$name = self::DELETED_GUID_OPTION_PREFIX . $hash;
+
+		// Recording an item that is already in the record moves it to the end
+		// of the order, so the cap forgets genuinely older deletions first.
+		// `option_id` is assigned when the row is inserted, so the row has to
+		// be replaced rather than updated.
+		if ( false !== get_option( $name, false ) ) {
+			delete_option( $name );
+		}
+
+		add_option( $name, $feed_id, '', false );
+
+		self::prune_deleted_guids();
+	}
+
+	/**
+	 * Drop the oldest records once the cap is passed.
+	 *
+	 * `option_id` is an auto-increment, so it orders the records by when they
+	 * were first written without anything else having to carry a timestamp.
+	 */
+	private static function prune_deleted_guids(): void {
+		global $wpdb;
+
+		$prefix = $wpdb->esc_like( self::DELETED_GUID_OPTION_PREFIX ) . '%';
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$count = (int) $wpdb->get_var(
+			$wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s", $prefix )
+		);
+
+		if ( $count <= self::MAX_DELETED_GUIDS ) {
 			return;
 		}
 
-		update_option( self::DELETED_GUIDS_OPTION_NAME, $deleted, false );
+		$stale = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT %d",
+				$prefix,
+				$count - self::MAX_DELETED_GUIDS
+			)
+		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+		foreach ( $stale as $name ) {
+			delete_option( $name );
+		}
 	}
 
 	/**
@@ -700,20 +760,20 @@ class RSS_Importer {
 	 * @param string $feed_id The feed ID.
 	 */
 	private static function forget_deleted_guids( string $feed_id ): void {
-		$deleted = self::get_deleted_guids();
+		global $wpdb;
 
-		$kept = array_filter(
-			$deleted,
-			static function ( $recorded_by ) use ( $feed_id ) {
-				return $recorded_by !== $feed_id;
-			}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$names = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s AND option_value = %s",
+				$wpdb->esc_like( self::DELETED_GUID_OPTION_PREFIX ) . '%',
+				$feed_id
+			)
 		);
 
-		if ( count( $kept ) === count( $deleted ) ) {
-			return;
+		foreach ( $names as $name ) {
+			delete_option( $name );
 		}
-
-		self::save_deleted_guids( $kept );
 	}
 
 	/**
@@ -761,18 +821,7 @@ class RSS_Importer {
 			return;
 		}
 
-		$deleted = self::get_deleted_guids();
-		$hash    = md5( $guid );
-
-		// Re-add at the end so the cap below drops the oldest deletion first.
-		unset( $deleted[ $hash ] );
-		$deleted[ $hash ] = self::get_feed_id( $feed_url );
-
-		if ( count( $deleted ) > self::MAX_DELETED_GUIDS ) {
-			$deleted = array_slice( $deleted, -self::MAX_DELETED_GUIDS, null, true );
-		}
-
-		self::save_deleted_guids( $deleted );
+		self::save_deleted_guid( md5( $guid ), self::get_feed_id( $feed_url ) );
 	}
 
 	/**
@@ -1080,7 +1129,8 @@ class RSS_Importer {
 		// data, so an item with nothing to identify it is matched on its
 		// content. Two items collide only when they are byte-identical, which
 		// is already how deduplication treats them today.
-		$deleted = self::get_deleted_guids();
+		$hashes  = array_map( 'md5', $guids );
+		$deleted = self::get_deleted_guids( $hashes );
 
 		if ( ! empty( $deleted ) ) {
 			foreach ( $guids as $guid ) {
