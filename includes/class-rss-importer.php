@@ -940,10 +940,11 @@ class RSS_Importer {
 				];
 			}
 
-			$imported   = 0;
-			$failed     = 0;
-			$up_to_date = false;
-			$start_time = time();
+			$imported           = 0;
+			$failed             = 0;
+			$previously_deleted = 0;
+			$up_to_date         = false;
+			$start_time         = time();
 			$time_limit = (int) ini_get( 'max_execution_time' );
 			$batches    = array_chunk( $items, self::GUID_BATCH_SIZE );
 
@@ -970,6 +971,11 @@ class RSS_Importer {
 						$imported++;
 					} elseif ( 'exists' === $result ) {
 						$up_to_date = true;
+					} elseif ( 'deleted' === $result ) {
+						// Counted, and deliberately not treated as up to date:
+						// a run that skipped everything because it had all been
+						// deleted here is not the same as a run with nothing new.
+						$previously_deleted++;
 					} else {
 						$failed++;
 					}
@@ -977,9 +983,10 @@ class RSS_Importer {
 			}
 
 			return [
-				'imported'   => $imported,
-				'failed'     => $failed,
-				'up_to_date' => $up_to_date,
+				'imported'           => $imported,
+				'failed'             => $failed,
+				'up_to_date'         => $up_to_date,
+				'previously_deleted' => $previously_deleted,
 			];
 		} finally {
 			remove_filter( 'pre_http_request', [ __CLASS__, 'block_ssrf_request' ], 10 );
@@ -1019,7 +1026,9 @@ class RSS_Importer {
 	 * imported again. See remember_deleted_entry().
 	 *
 	 * @param \SimplePie_Item[] $items Batch of RSS feed items to check.
-	 * @return array<string, true> Map of existing GUIDs.
+	 * @return array<string, string> Map of GUID to why it is not new: `post`
+	 *                               for an entry that is still here, `deleted`
+	 *                               for one deleted for good.
 	 */
 	private static function get_existing_guids( array $items ): array {
 		$guids = array_values(
@@ -1051,7 +1060,7 @@ class RSS_Importer {
 		foreach ( $existing_posts as $post ) {
 			$guid = get_post_meta( $post->ID, '_rss_import_guid', true );
 			if ( $guid ) {
-				$existing_guids[ $guid ] = true;
+				$existing_guids[ $guid ] = 'post';
 			}
 		}
 
@@ -1071,7 +1080,7 @@ class RSS_Importer {
 		if ( ! empty( $deleted ) ) {
 			foreach ( $guids as $guid ) {
 				if ( isset( $deleted[ md5( $guid ) ] ) ) {
-					$existing_guids[ $guid ] = true;
+					$existing_guids[ $guid ] = 'deleted';
 				}
 			}
 		}
@@ -1082,17 +1091,19 @@ class RSS_Importer {
 	/**
 	 * Import a single RSS feed item as a WordPress post.
 	 *
-	 * @param \SimplePie_Item     $item           The RSS feed item to import.
-	 * @param string              $feed_url       The RSS feed URL this item came from.
-	 * @param int                 $author_id      WordPress user ID to assign as post author.
-	 * @param array<string, true> $existing_guids Pre-fetched map of already-imported GUIDs.
-	 * @return string 'imported', 'exists', or 'failed'.
+	 * @param \SimplePie_Item       $item           The RSS feed item to import.
+	 * @param string                $feed_url       The RSS feed URL this item came from.
+	 * @param int                   $author_id      WordPress user ID to assign as post author.
+	 * @param array<string, string> $existing_guids Pre-fetched map from get_existing_guids().
+	 * @return string 'imported', 'exists', 'deleted', or 'failed'.
 	 */
 	private static function import_item( $item, $feed_url, $author_id = 0, array $existing_guids = [] ) {
 		$guid = self::get_item_guid( $item );
 
 		if ( isset( $existing_guids[ $guid ] ) ) {
-			return 'exists';
+			// Told apart so that a run which brought nothing in because every
+			// item was deleted here does not report itself as up to date.
+			return 'deleted' === $existing_guids[ $guid ] ? 'deleted' : 'exists';
 		}
 
 		$title   = wp_strip_all_tags( $item->get_title() ?? '' );

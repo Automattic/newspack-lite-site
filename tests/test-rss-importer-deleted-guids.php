@@ -720,4 +720,37 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 		$this->assertArrayNotHasKey( 'not-a-hash', $record, 'A key that is not a hash should be dropped.' );
 		$this->assertArrayNotHasKey( md5( 'a value that is no feed' ), $record, 'A value that is no feed ID should be dropped.' );
 	}
+
+	/**
+	 * A run that brought nothing in because its items were deleted here says
+	 * so, rather than reporting itself as up to date.
+	 *
+	 * The feeds screen renders "Up to date" from `up_to_date` with nothing
+	 * imported, which is the state hardest to tell apart from a feed with
+	 * nothing new, and re-running the import cannot change it.
+	 */
+	public function test_an_import_reports_items_skipped_as_deleted() {
+		$this->import();
+		wp_delete_post( $this->entry_ids()[0], true );
+
+		$result = $this->import();
+
+		$this->assertSame( 0, $result['imported'], 'Nothing should have been imported.' );
+		$this->assertSame( 1, $result['previously_deleted'], 'The skipped item should be counted.' );
+		$this->assertFalse( $result['up_to_date'], 'A run that skipped a deleted item is not up to date.' );
+	}
+
+	/**
+	 * An item skipped because its entry is still here is still reported as up
+	 * to date, which is the ordinary case and must not change.
+	 */
+	public function test_an_existing_entry_still_reads_as_up_to_date() {
+		$this->import();
+
+		$result = $this->import();
+
+		$this->assertSame( 0, $result['imported'], 'Nothing new to import.' );
+		$this->assertSame( 0, $result['previously_deleted'], 'Nothing was skipped as deleted.' );
+		$this->assertTrue( $result['up_to_date'], 'An existing entry means the feed is up to date.' );
+	}
 }

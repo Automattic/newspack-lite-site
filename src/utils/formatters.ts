@@ -45,9 +45,25 @@ export function formatLastResult( result: LastResult | null ): string {
 	const imported = result.imported ?? 0;
 	const failed = result.failed ?? 0;
 	const upToDate = result.up_to_date ?? false;
+	const previouslyDeleted = result.previously_deleted ?? 0;
 
 	if ( result.empty && 0 === imported ) {
 		return __( 'The RSS feed contains no items', 'newspack-lite-site' );
+	}
+	// Said plainly, because a run that brought nothing in because every item
+	// had been deleted here otherwise reads the same as one with nothing new,
+	// and re-running the import cannot change it.
+	if ( 0 === imported && 0 === failed && previouslyDeleted > 0 ) {
+		return sprintf(
+			/* translators: %d: number of feed items skipped because they were deleted on this site */
+			_n(
+				'Nothing new, %d item skipped as deleted here',
+				'Nothing new, %d items skipped as deleted here',
+				previouslyDeleted,
+				'newspack-lite-site'
+			),
+			previouslyDeleted
+		);
 	}
 	if ( failed > 0 ) {
 		if ( upToDate && 0 === imported ) {
