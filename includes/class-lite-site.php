@@ -29,8 +29,8 @@ class Lite_Site {
 
 	/**
 	 * Opening sentinel of a stashed address. Q is not a hexadecimal digit, so
-	 * it cannot be confused with the body, and the whole token is upper-case
-	 * letters and digits, which no callback in the content chain rewrites.
+	 * it cannot be confused with the body, and no callback in the content
+	 * chain rewrites a run of letters and digits.
 	 */
 	private const EMBED_TOKEN_OPEN = 'NEWSPACKLITEEMBEDQ';
 
@@ -40,9 +40,15 @@ class Lite_Site {
 	private const EMBED_TOKEN_CLOSE = 'QNEWSPACKLITEEMBED';
 
 	/**
-	 * Matches a stashed address and captures its hexadecimal body.
+	 * Matches a stashed address and captures its body.
+	 *
+	 * Built from the sentinels above rather than spelling them a second time,
+	 * so the pattern cannot drift from what stash_embed_urls() writes. The
+	 * body is whole bytes only: a token this class wrote always matches, and
+	 * sentinel text it did not write never does, so such text is left alone
+	 * instead of being decoded or dropped.
 	 */
-	private const EMBED_TOKEN_PATTERN = '/NEWSPACKLITEEMBEDQ([0-9A-F]*)QNEWSPACKLITEEMBED/';
+	private const EMBED_TOKEN_PATTERN = '/' . self::EMBED_TOKEN_OPEN . '((?:[0-9a-f]{2})+)' . self::EMBED_TOKEN_CLOSE . '/';
 
 	/**
 	 * In-memory cache for the plugin settings option.
@@ -2031,9 +2037,13 @@ class Lite_Site {
 		// Apply the full WP content pipeline without plugin callbacks from the_content.
 		$content = apply_filters( 'newspack_lite_site_post_content', $content );
 
-		// Only reached when the linking pass has been unhooked. Putting the
-		// address back as text keeps a token off the page.
-		$content = self::unstash_embed_urls( $content );
+		// The linking pass consumes every token it finds, so this is for the
+		// case where a publisher has unhooked it. Running it unconditionally
+		// would let it reach inside a link that pass had already built, past
+		// the escaping that made the link safe.
+		if ( ! has_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'link_stashed_embed_urls' ] ) ) {
+			$content = self::unstash_embed_urls( $content );
+		}
 
 		// Remove HTML comments. The single-token `.` with the `s` modifier stays
 		// linear on an unclosed `<!--`, where alternation-based patterns
@@ -2141,16 +2151,19 @@ class Lite_Site {
 	 * blocks, and again at 12 for a wrapper a shortcode built at 11.
 	 *
 	 * @param string $content Post content.
-	 * @return string Content with embed addresses linked.
+	 * @return string Content with embed addresses stashed.
 	 */
 	public static function stash_embed_urls( string $content ): string {
 		$stashed = preg_replace_callback(
 			self::EMBED_WRAPPER_PATTERN,
 			static function ( $matches ) {
-				$url = html_entity_decode( $matches[3], ENT_QUOTES, 'UTF-8' );
+				// Only the five entities an escape in this pipeline can have
+				// produced. Decoding every named entity would put characters
+				// in the address that the publisher did not write.
+				$url = wp_specialchars_decode( $matches[3], ENT_QUOTES );
 
 				return $matches[1] . $matches[2] . self::EMBED_TOKEN_OPEN
-					. strtoupper( bin2hex( $url ) )
+					. bin2hex( $url )
 					. self::EMBED_TOKEN_CLOSE . $matches[4] . $matches[5];
 			},
 			$content
@@ -2164,9 +2177,10 @@ class Lite_Site {
 	/**
 	 * Turn each stashed address into a link.
 	 *
-	 * Runs after the last callback in the chain, so the address it writes is
-	 * the one the publisher wrote and no later callback can rewrite either the
-	 * destination or the text the reader sees.
+	 * Runs after the last callback this plugin registers on the chain, so none
+	 * of them can rewrite the destination or the text the reader sees. A
+	 * callback a publisher adds at 21 or later runs after this one and does
+	 * see a finished link.
 	 *
 	 * @param string $content Post content.
 	 * @return string Content with the stashed addresses linked.
@@ -2175,12 +2189,26 @@ class Lite_Site {
 		$linked = preg_replace_callback(
 			self::EMBED_TOKEN_PATTERN,
 			static function ( $matches ) {
-				$url = self::decode_embed_token( $matches[1] );
+				$url  = self::decode_embed_token( $matches[1] );
+				$safe = esc_url_raw( $url );
 
-				return '' === $url ? '' : sprintf(
+				// An address esc_url_raw() refuses outright, a scheme it does
+				// not allow, is shown as text rather than linked to nowhere.
+				if ( '' === $safe ) {
+					return esc_html( $url );
+				}
+
+				// esc_url() both encodes and drops. Encoding changes how the
+				// address is spelled and not where it goes, so the address as
+				// written is still the honest thing to show. Dropping does
+				// change where it goes, and then the reader should see what
+				// they will get. Decoding tells the two apart.
+				$text = rawurldecode( $safe ) === $url ? $url : $safe;
+
+				return sprintf(
 					'<a href="%s">%s</a>',
 					esc_url( $url ),
-					esc_html( $url )
+					esc_html( $text )
 				);
 			},
 			$content
@@ -2196,6 +2224,11 @@ class Lite_Site {
 	 * link made, which happens when a publisher unhooks the linking pass. An
 	 * address as text is what a lite page showed before either pass existed; a
 	 * token on the page would be worse than both.
+	 *
+	 * clean_content() calls this only when the linking pass is absent. It must
+	 * not run alongside that pass, which has already turned every token into a
+	 * link by then: a sentinel inside a real address survives esc_url(), and
+	 * substituting over it here would rewrite a destination that was correct.
 	 *
 	 * @param string $content Post content.
 	 * @return string Content with any stashed address back as text.
@@ -2219,11 +2252,7 @@ class Lite_Site {
 	 * @return string The address, or an empty string when it cannot be read.
 	 */
 	private static function decode_embed_token( string $hex ): string {
-		if ( '' === $hex || 0 !== strlen( $hex ) % 2 ) {
-			return '';
-		}
-
-		$url = hex2bin( strtolower( $hex ) );
+		$url = hex2bin( $hex );
 
 		return is_string( $url ) ? $url : '';
 	}

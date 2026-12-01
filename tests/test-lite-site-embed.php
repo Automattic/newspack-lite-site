@@ -204,4 +204,70 @@ class Test_Lite_Site_Embed extends Lite_Site_TestCase {
 
 		$this->assertStringNotContainsString( 'NEWSPACKLITEEMBED', $content, 'The stash token should never be shown to a reader.' );
 	}
+
+	/**
+	 * A sentinel inside a real address does not change where the link goes.
+	 *
+	 * The stash leaves a token of its own in the content, and the pass that
+	 * puts addresses back as text must not run alongside the pass that builds
+	 * the link. If it did, it would substitute over a sentinel sitting inside
+	 * a finished destination and send the reader somewhere else.
+	 */
+	public function test_a_sentinel_inside_an_address_keeps_the_destination() {
+		$url = 'https://example.test/NEWSPACKLITEEMBEDQ41QNEWSPACKLITEEMBED/tail';
+
+		$content = Lite_Site::clean_content( $this->embed_wrapper( $url ) );
+
+		$this->assertStringContainsString( 'href="' . esc_url( $url ) . '"', $content, 'The destination should be the address as written.' );
+	}
+
+	/**
+	 * Sentinel text the plugin did not write is left where it is.
+	 *
+	 * A token this class writes always carries whole bytes, so text that only
+	 * looks like one is not decoded and, more to the point, not deleted.
+	 */
+	public function test_sentinel_text_the_plugin_did_not_write_is_left_alone() {
+		foreach ( [ 'NEWSPACKLITEEMBEDQQNEWSPACKLITEEMBED', 'NEWSPACKLITEEMBEDQ4QNEWSPACKLITEEMBED' ] as $text ) {
+			$content = Lite_Site::clean_content( '<p>Before ' . $text . ' after</p>' );
+
+			$this->assertStringContainsString( $text, $content, 'Text the plugin did not write should survive.' );
+		}
+	}
+
+	/**
+	 * With the linking pass unhooked, the address is shown rather than a token.
+	 */
+	public function test_an_address_is_shown_as_text_when_linking_is_unhooked() {
+		$url      = 'https://example.test/unhooked';
+		$callback = [ Lite_Site::class, 'link_stashed_embed_urls' ];
+
+		remove_filter( 'newspack_lite_site_post_content', $callback, 21 );
+
+		try {
+			$content = Lite_Site::clean_content( $this->embed_wrapper( $url ) );
+		} finally {
+			add_filter( 'newspack_lite_site_post_content', $callback, 21 );
+		}
+
+		$this->assertStringNotContainsString( 'NEWSPACKLITEEMBED', $content, 'No token should reach a reader.' );
+		$this->assertStringContainsString( $url, $content, 'The address should be shown as text.' );
+		$this->assertStringNotContainsString( '<a ', $content, 'With the linking pass gone there is no link to make.' );
+	}
+
+	/**
+	 * The link text shows where the link goes.
+	 *
+	 * Escaping drops a character the allowlist omits, which changes the
+	 * destination, so the text has to drop it too. A character it merely
+	 * encodes does not change the destination, and the address stays readable.
+	 */
+	public function test_the_link_text_follows_the_destination() {
+		$dropped = Lite_Site::clean_content( $this->embed_wrapper( 'https://example.test/a>b' ) );
+		$this->assertStringContainsString( '>https://example.test/ab</a>', $dropped, 'A dropped character should go from the text as well.' );
+
+		$encoded = Lite_Site::clean_content( $this->embed_wrapper( 'https://example.test/[tag]/x' ) );
+		$this->assertStringContainsString( '>https://example.test/[tag]/x</a>', $encoded, 'An encoded character should stay readable in the text.' );
+		$this->assertStringContainsString( 'href="https://example.test/%5Btag%5D/x"', $encoded, 'The destination should carry the encoded form.' );
+	}
 }
