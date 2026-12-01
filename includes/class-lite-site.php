@@ -64,6 +64,11 @@ class Lite_Site {
 		/** Add content filters to mimic 'the_content'. See 'wp-includes/default-filters.php' for reference. */
 		add_filter( 'newspack_lite_site_post_content', 'capital_P_dangit', 11 );
 		add_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'do_blocks' ], 9 );
+		// Same priority as do_blocks, registered after it, so it runs on the
+		// rendered blocks while the address is still the one the publisher
+		// wrote. wptexturize, next at 10, would otherwise have turned a double
+		// hyphen in it into an en dash.
+		add_filter( 'newspack_lite_site_post_content', [ __CLASS__, 'link_embed_urls' ], 9 );
 		add_filter( 'newspack_lite_site_post_content', 'wptexturize' );
 		add_filter( 'newspack_lite_site_post_content', 'convert_smilies', 20 );
 		add_filter( 'newspack_lite_site_post_content', 'wpautop' );
@@ -1850,10 +1855,6 @@ class Lite_Site {
 			$content
 		);
 
-		// An embed the lite page could not resolve leaves its address as text
-		// in the wrapper. Make it a link, so it reaches somewhere.
-		$content = self::link_embed_urls( $content );
-
 		// Remove script and style tags along with their contents — wp_kses
 		// would strip the tags but leave raw CSS/JS behind as text.
 		$content = preg_replace( '/<script.*?>.*?<\/script>/is', '', $content );
@@ -1925,17 +1926,21 @@ class Lite_Site {
 	 * the block falls back to printing its address inside the embed wrapper.
 	 * As text that address is no use to a reader: it names a destination the
 	 * page won't take them to. Wrapping it in an anchor costs nothing and
-	 * leaves the page honest, since the round's own rule is that an embed
-	 * degrades to a link or is dropped.
+	 * leaves the page honest: an embed either degrades to a link or is
+	 * dropped.
 	 *
 	 * Only a wrapper holding nothing but one address is touched. A resolved
 	 * embed holds an iframe, which wp_kses() drops, and that is the other
 	 * half of the same rule.
 	 *
+	 * Runs on newspack_lite_site_post_content at priority 9, after do_blocks
+	 * and before wptexturize, so the address it reads is the one the
+	 * publisher wrote rather than a texturized copy of it.
+	 *
 	 * @param string $content Post content.
 	 * @return string Content with embed addresses linked.
 	 */
-	private static function link_embed_urls( string $content ): string {
+	public static function link_embed_urls( string $content ): string {
 		return (string) preg_replace_callback(
 			'#(<div\b[^>]*class="[^"]*\bwp-block-embed__wrapper\b[^"]*"[^>]*>)(\s*)(https?://[^\s<"]+)(\s*)(</div>)#i',
 			static function ( $matches ) {
