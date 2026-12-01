@@ -1176,21 +1176,15 @@ class Lite_Site {
 			exit;
 		}
 
-		// Settled before the cache is consulted, not just before it is filled:
-		// a post can start carrying a restriction after its page was stored,
-		// and the stored copy would otherwise be served until it expires.
-		$cacheable = self::cached_page_may_be_served();
-
 		$cache_key = self::get_request_page_cache_key();
+		$cached    = self::stored_page_to_serve( $cache_key );
 
-		if ( $cacheable ) {
-			$cached = '' !== $cache_key ? get_transient( $cache_key ) : false;
+		if ( false !== $cached ) {
+			echo $cached; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Output is fully escaped at the template level.
+			exit;
+		}
 
-			if ( false !== $cached ) {
-				echo $cached; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Output is fully escaped at the template level.
-				exit;
-			}
-		} else {
+		if ( ! self::cached_page_may_be_served() ) {
 			// What keeps the page out of the transient has to keep it out of
 			// any page cache sitting in front of the site as well.
 			if ( function_exists( 'batcache_cancel' ) ) {
@@ -1452,8 +1446,10 @@ class Lite_Site {
 
 		// Asked of the post itself, not of the reader, so the answer does not
 		// turn on who filled the cache: a post carrying a restriction for
-		// anyone is never stored.
-		$post_id = self::request_post_id();
+		// anyone is never stored. Read from the routed path, the same source
+		// the key is built from and the same one the decision on the way in
+		// uses, so the two cannot drift apart.
+		$post_id = self::routed_post_id();
 		if ( $post_id && ! self::is_post_page_cacheable( $post_id ) ) {
 			return false;
 		}
@@ -1928,6 +1924,25 @@ class Lite_Site {
 	private static function cached_page_may_be_served(): bool {
 		$post_id = self::routed_post_id();
 		return ! $post_id || self::is_post_page_cacheable( $post_id );
+	}
+
+	/**
+	 * The stored page to serve for this request, where there is one to serve.
+	 *
+	 * The refusal is here rather than only on the way in, because a post can
+	 * start carrying a restriction after its page was stored: nothing clears
+	 * that page, so a copy made before the restriction would go on being
+	 * served until it expired.
+	 *
+	 * @param string $cache_key The request's page cache key.
+	 * @return string|false The stored page, or false when none may be served.
+	 */
+	private static function stored_page_to_serve( string $cache_key ) {
+		if ( '' === $cache_key || ! self::cached_page_may_be_served() ) {
+			return false;
+		}
+
+		return get_transient( $cache_key );
 	}
 
 	/**

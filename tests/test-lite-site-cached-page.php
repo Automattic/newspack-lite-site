@@ -392,6 +392,30 @@ class Test_Lite_Site_Cached_Page extends Lite_Site_TestCase {
 	}
 
 	/**
+	 * A page stored before a restriction appeared is not served after it.
+	 * Nothing clears that page when a restriction starts applying, so
+	 * refusing it on the way out is what keeps it from being served.
+	 */
+	public function test_a_stored_page_is_refused_once_the_post_carries_a_restriction() {
+		$GLOBALS['wp']->request = 'lite/a-story';
+		set_transient( $this->cache_key, 'STORED BEFORE THE RESTRICTION', 15 * MINUTE_IN_SECONDS );
+
+		$this->assertSame(
+			'STORED BEFORE THE RESTRICTION',
+			$this->invoke_private( '\Newspack_Lite_Site\Lite_Site', 'stored_page_to_serve', [ $this->cache_key ] ),
+			'A stored page is served while nothing restricts the post.'
+		);
+
+		add_filter( 'newspack_post_has_restrictions', '__return_true' );
+
+		$this->assertFalse(
+			$this->invoke_private( '\Newspack_Lite_Site\Lite_Site', 'stored_page_to_serve', [ $this->cache_key ] ),
+			'The same stored page is refused once the post carries a restriction.'
+		);
+		$this->assertNotFalse( get_transient( $this->cache_key ), 'The refusal is on the way out: the stored page is still there.' );
+	}
+
+	/**
 	 * A stored copy is not served for a restricted post, even when the request
 	 * overrides `lite_path` from the query string. That var is public, so it
 	 * can name a different post than the one the cache key is built from, and
@@ -418,6 +442,8 @@ class Test_Lite_Site_Cached_Page extends Lite_Site_TestCase {
 	 * restriction being applied or lifted.
 	 */
 	public function test_a_post_carrying_restrictions_is_never_cached() {
+		$GLOBALS['wp']->request = 'lite/a-story';
+
 		$output = Lite_Site::cache_single_page( $this->cache_key );
 		$this->assertNotFalse( get_transient( $this->cache_key ), 'A post with no restriction is stored.' );
 		$this->assertStringContainsString( 'Story copy.', $output, 'The page renders.' );
