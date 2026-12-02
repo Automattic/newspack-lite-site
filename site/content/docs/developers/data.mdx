@@ -85,7 +85,7 @@ A row each rather than one shared row, because the entries screen sends a bulk d
 
 An import treats a recorded GUID as already imported, and it checks every feed's records rather than one feed's, to match the query it extends: a deletion covers the item, not one feed's copy of it. The feed ID is kept so that adding a feed can drop what an earlier copy of the same URL recorded, and so the record says where each deletion came from.
 
-An import reads only the rows for the GUIDs in the batch it is checking, primed in one query with `wp_prime_option_caches()`.
+An import reads only the rows for the GUIDs in the batch it is checking, in one prepared `SELECT` against the options table. It reads the table directly because an option read is answered from the shared `notoptions` cache key before the options cache or the table, and priming that cache writes every name it does not find into that one key. Almost none of these names exist, so the import would fill the key with GUID hashes, and a write to it that lost another request's change would leave a hash marked absent while its row existed.
 
 The record holds up to 10,000 deletions in total. Once it is past that, the oldest rows are deleted, ordered by `option_id`, which is assigned when a row is inserted. Recording a GUID that is already in the record replaces its row rather than updating it, so that it counts as the most recent deletion. A row whose value is not a 32-character hash is skipped on read, so a hand-edited or half-written row costs that one suppression and nothing else.
 

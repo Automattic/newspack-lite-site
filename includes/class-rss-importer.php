@@ -648,11 +648,20 @@ class RSS_Importer {
 	/**
 	 * Look up which of these GUIDs have been deleted for good.
 	 *
-	 * Only the rows for the GUIDs asked about are read, primed in one query,
-	 * so the cost follows the size of the batch and not the size of the
-	 * record. A row whose value is not a feed ID is skipped, so a hand-edited
-	 * or half-written row costs that one suppression and raises nothing inside
-	 * the deletion hook, where it would stop an editor deleting anything.
+	 * Only the rows for the GUIDs asked about are read, in one query, so the
+	 * cost follows the size of the batch and not the size of the record. A row
+	 * whose value is not a feed ID is skipped, so a hand-edited or half-written
+	 * row costs that one suppression and raises nothing inside the deletion
+	 * hook, where it would stop an editor deleting anything.
+	 *
+	 * Read from the table, and deliberately not through `get_option()`. An
+	 * option read is answered from the shared `notoptions` cache key before
+	 * the options cache or the table, and priming writes every name it does
+	 * not find into that one key. Almost none of these names exist, so the
+	 * import would fill that key with GUID hashes, and a write to it that
+	 * lost another request's change would leave a hash marked absent while
+	 * its row existed. That would hand a deleted item back as a published
+	 * entry, which is the failure this record exists to prevent.
 	 *
 	 * @param string[] $hashes md5 hashes of the GUIDs to look up.
 	 * @return array<string, string> Map of md5( GUID ) to the feed ID that recorded it.
@@ -662,6 +671,8 @@ class RSS_Importer {
 			return [];
 		}
 
+		global $wpdb;
+
 		$names = array_map(
 			static function ( $hash ) {
 				return self::DELETED_GUID_OPTION_PREFIX . $hash;
@@ -669,17 +680,18 @@ class RSS_Importer {
 			$hashes
 		);
 
-		// One query for the batch, after which each get_option() is a cache
-		// read. Needs WordPress 6.4; the plugin requires 6.6.
-		wp_prime_option_caches( $names );
+		$placeholders = implode( ', ', array_fill( 0, count( $names ), '%s' ) );
+		$sql          = "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name IN ( $placeholders )";
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $names ) );
 
 		$deleted = [];
+		$offset  = strlen( self::DELETED_GUID_OPTION_PREFIX );
 
-		foreach ( $hashes as $hash ) {
-			$recorded_by = get_option( self::DELETED_GUID_OPTION_PREFIX . $hash, '' );
-
-			if ( is_string( $recorded_by ) && 1 === preg_match( '/^[a-f0-9]{32}$/', $recorded_by ) ) {
-				$deleted[ $hash ] = $recorded_by;
+		foreach ( $rows as $row ) {
+			if ( is_string( $row->option_value ) && 1 === preg_match( '/^[a-f0-9]{32}$/', $row->option_value ) ) {
+				$deleted[ substr( $row->option_name, $offset ) ] = $row->option_value;
 			}
 		}
 
@@ -699,13 +711,21 @@ class RSS_Importer {
 	 * @param string $feed_id The feed that recorded it.
 	 */
 	private static function save_deleted_guid( string $hash, string $feed_id ): void {
+		global $wpdb;
+
 		$name = self::DELETED_GUID_OPTION_PREFIX . $hash;
 
+		// Asked of the table for the reason given on the read above: a
+		// `get_option()` miss writes this name into the shared `notoptions`
+		// cache key, and nothing here needs that key populated.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$exists = (bool) $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+
 		// Recording an item that is already in the record moves it to the end
-		// of the order, so the cap forgets genuinely older deletions first.
-		// `option_id` is assigned when the row is inserted, so the row has to
-		// be replaced rather than updated.
-		if ( false !== get_option( $name, false ) ) {
+		// of the order, so the cap forgets the older deletions first.
+		// `option_id` is assigned when a row is inserted, so moving a row
+		// means replacing it.
+		if ( $exists ) {
 			delete_option( $name );
 		}
 
