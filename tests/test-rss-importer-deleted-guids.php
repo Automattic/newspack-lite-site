@@ -860,6 +860,30 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 	}
 
 	/**
+	 * An entry that is still here decides the message, even with a record.
+	 *
+	 * Both can describe one GUID at the same time. The import lock is held per
+	 * feed, so two feeds carrying the same item can import at once and each
+	 * miss the other's insert, leaving two entries on one GUID; deleting one
+	 * records the GUID while the other entry stays. A run that finds an entry
+	 * should say it is up to date.
+	 */
+	public function test_an_existing_entry_decides_the_message() {
+		$this->import();
+
+		$this->assertCount( 1, $this->entry_ids(), 'The first import should create the entry.' );
+
+		// Record the GUID while its entry is still here.
+		$this->seed_record( md5( self::ITEM_GUID ), RSS_Importer::get_feed_id( self::FEED_URL ) );
+
+		$result = $this->import();
+
+		$this->assertSame( 0, $result['previously_deleted'], 'The entry is here, so nothing was skipped as deleted.' );
+		$this->assertTrue( $result['up_to_date'], 'A run that found the entry should read as up to date.' );
+		$this->assertCount( 1, $this->entry_ids(), 'The entry should still be the only one.' );
+	}
+
+	/**
 	 * The skipped count reaches the admin screen, which is the whole point of
 	 * counting it: `last_result` is stored on the feed and passed through the
 	 * REST response unfiltered, so nothing in between can drop the key.

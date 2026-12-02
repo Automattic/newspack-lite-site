@@ -1138,6 +1138,16 @@ class RSS_Importer {
 
 		if ( ! empty( $deleted ) ) {
 			foreach ( $guids as $guid ) {
+				// An entry that is still here keeps its own marker, so the run
+				// reports itself up to date. One GUID can carry both markers:
+				// the import lock is held per feed, so two feeds listing the
+				// same item can import at once and each miss the other's
+				// insert, and deleting one of the two entries records the GUID
+				// while the other entry stays.
+				if ( isset( $existing_guids[ $guid ] ) ) {
+					continue;
+				}
+
 				if ( isset( $deleted[ md5( $guid ) ] ) ) {
 					$existing_guids[ $guid ] = 'deleted';
 				}
