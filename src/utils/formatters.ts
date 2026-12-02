@@ -56,12 +56,7 @@ export function formatLastResult( result: LastResult | null ): string {
 	if ( 0 === imported && 0 === failed && previouslyDeleted > 0 ) {
 		return sprintf(
 			/* translators: %d: number of feed items not imported because their entries were deleted permanently on this site */
-			_n(
-				'%d item skipped, deleted permanently',
-				'%d items skipped, deleted permanently',
-				previouslyDeleted,
-				'newspack-lite-site'
-			),
+			_n( '%d item skipped, deleted permanently', '%d items skipped, deleted permanently', previouslyDeleted, 'newspack-lite-site' ),
 			previouslyDeleted
 		);
 	}
