@@ -50,10 +50,12 @@ export function formatLastResult( result: LastResult | null ): string {
 	if ( result.empty && 0 === imported ) {
 		return __( 'The RSS feed contains no items', 'newspack-lite-site' );
 	}
-	// Said plainly, because a run that brought nothing in because every item
-	// had been deleted here otherwise reads the same as one with nothing new,
-	// and re-running the import cannot change it.
-	if ( 0 === imported && 0 === failed && previouslyDeleted > 0 ) {
+	// Only when the run found nothing else. A run that also found an entry
+	// still on the site is up to date, and claiming otherwise would take the
+	// "Up to date" message away for good from every feed that lists an item
+	// deleted here. `up_to_date` and `previously_deleted` are independent on
+	// the PHP side, so this branch has to test both.
+	if ( 0 === imported && 0 === failed && ! upToDate && previouslyDeleted > 0 ) {
 		return sprintf(
 			/* translators: %d: number of feed items not imported because their entries were deleted permanently on this site */
 			_n( '%d item skipped, deleted permanently', '%d items skipped, deleted permanently', previouslyDeleted, 'newspack-lite-site' ),

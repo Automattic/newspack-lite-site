@@ -41,6 +41,18 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 	const ITEM_GUID = 'https://yourgroovydomain.com/?p=4181';
 
 	/**
+	 * GUID of a second item, served only when a test asks for it.
+	 */
+	const SECOND_ITEM_GUID = 'https://yourgroovydomain.com/?p=4182';
+
+	/**
+	 * Whether the stub feed lists a second item.
+	 *
+	 * @var bool
+	 */
+	private $serve_second_item = false;
+
+	/**
 	 * The author every import in this file runs as.
 	 *
 	 * @var int
@@ -93,6 +105,10 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 			case self::FEED_URL:
 			case self::OTHER_FEED_URL:
 				$items = $this->item_xml( 'Transit board meets Thursday', self::ITEM_GUID, 'https://yourgroovydomain.com/transit-board/' );
+
+				if ( $this->serve_second_item ) {
+					$items .= $this->item_xml( 'Fare proposal goes to a vote', self::SECOND_ITEM_GUID, 'https://yourgroovydomain.com/fare-proposal/' );
+				}
 				break;
 
 
@@ -664,7 +680,7 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 
 	/**
 	 * Deleting an item that is already recorded moves it to the end of the
-	 * record, so the cap forgets genuinely older deletions first.
+	 * record, so the cap forgets older deletions first.
 	 */
 	public function test_redeleting_an_item_moves_it_to_the_end() {
 		$feed_id = RSS_Importer::get_feed_id( self::FEED_URL );
@@ -843,6 +859,36 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 		$this->assertSame( 0, $result['imported'], 'Nothing should have been imported.' );
 		$this->assertSame( 1, $result['previously_deleted'], 'The skipped item should be counted.' );
 		$this->assertFalse( $result['up_to_date'], 'A run that skipped a deleted item is not up to date.' );
+	}
+
+	/**
+	 * A feed with one live entry and one deleted item is up to date.
+	 *
+	 * The admin message is built from this result, so the two facts have to
+	 * stay independent here: a run that still found an entry is up to date,
+	 * whatever else it skipped. A renderer that reads only the skipped count
+	 * takes "Up to date" away from the feed for good.
+	 */
+	public function test_a_feed_with_a_live_entry_and_a_deleted_item_is_up_to_date() {
+		$this->serve_second_item = true;
+
+		$this->import();
+		$this->assertCount( 2, $this->entry_ids(), 'Both items should import.' );
+
+		foreach ( $this->entry_ids() as $entry_id ) {
+			if ( self::SECOND_ITEM_GUID === get_post_meta( $entry_id, '_rss_import_guid', true ) ) {
+				wp_delete_post( $entry_id, true );
+			}
+		}
+
+		$this->assertCount( 1, $this->entry_ids(), 'One entry should be left.' );
+
+		$result = $this->import();
+
+		$this->assertSame( 0, $result['imported'], 'Nothing new to import.' );
+		$this->assertSame( 0, $result['failed'], 'Nothing should fail.' );
+		$this->assertSame( 1, $result['previously_deleted'], 'The deleted item should be counted.' );
+		$this->assertTrue( $result['up_to_date'], 'The surviving entry should make the feed up to date.' );
 	}
 
 	/**
