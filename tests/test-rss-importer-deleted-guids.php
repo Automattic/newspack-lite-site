@@ -288,12 +288,63 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 	}
 
 	/**
+	 * Seed many records at once, in the order given.
+	 *
+	 * One `add_option()` per row is too slow at the size of the cap, so the
+	 * rows go in directly. `autoload` is written as core writes it for a
+	 * non-autoloaded option, though nothing here reads that column: the
+	 * importer looks these rows up by exact name. The options cache is
+	 * cleared afterwards, so nothing holds a "no such option" entry for a
+	 * name that now exists.
+	 *
+	 * @param string[] $hashes  md5 hashes to record.
+	 * @param string   $feed_id The feed to record them against.
+	 */
+	private function seed_records( array $hashes, $feed_id ) {
+		global $wpdb;
+
+		$prefix = RSS_Importer::DELETED_GUID_OPTION_PREFIX;
+
+		foreach ( array_chunk( $hashes, 500 ) as $chunk ) {
+			$placeholders = [];
+			$values       = [];
+
+			foreach ( $chunk as $hash ) {
+				$placeholders[] = '( %s, %s, %s )';
+				$values[]       = $prefix . $hash;
+				$values[]       = $feed_id;
+				$values[]       = 'off';
+			}
+
+			$sql = "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES " . implode( ', ', $placeholders );
+
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+			$wpdb->query( $wpdb->prepare( $sql, $values ) );
+		}
+
+		wp_cache_delete( 'notoptions', 'options' );
+		wp_cache_delete( 'alloptions', 'options' );
+	}
+
+	/**
 	 * Remove every record row.
 	 */
 	private function clear_record() {
-		foreach ( array_keys( $this->record() ) as $hash ) {
-			delete_option( RSS_Importer::DELETED_GUID_OPTION_PREFIX . $hash );
-		}
+		global $wpdb;
+
+		// One query rather than a `delete_option()` for each row, because a
+		// test that fills the cap would otherwise spend longer being cleaned
+		// up than it does running. The cache is flushed instead of being
+		// invalidated row by row.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s",
+				$wpdb->esc_like( RSS_Importer::DELETED_GUID_OPTION_PREFIX ) . '%'
+			)
+		);
+
+		wp_cache_flush();
 	}
 
 	/**
@@ -643,9 +694,11 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 	public function test_the_record_is_capped() {
 		$feed_id = RSS_Importer::get_feed_id( self::FEED_URL );
 
+		$hashes = [];
 		for ( $i = 0; $i < RSS_Importer::MAX_DELETED_GUIDS; $i++ ) {
-			$this->seed_record( md5( 'filler-' . $i ), $feed_id );
+			$hashes[] = md5( 'filler-' . $i );
 		}
+		$this->seed_records( $hashes, $feed_id );
 
 		$this->import();
 		wp_delete_post( $this->entry_ids()[0], true );

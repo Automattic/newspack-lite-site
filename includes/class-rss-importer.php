@@ -73,9 +73,13 @@ class RSS_Importer {
 	 * A feed carries a few dozen items, so this holds many times the length of
 	 * every feed a site is likely to run. Past the cap the oldest deletion is
 	 * forgotten, and an item still carried by a feed at that point would be
-	 * imported again.
+	 * imported again. The deletions dropped first are the oldest, whose items
+	 * a feed has most likely stopped listing, so a larger cap makes that both
+	 * rarer and less likely to matter. The rows are not autoloaded and are
+	 * read by exact name, so the only cost that grows with the cap is the row
+	 * count taken while pruning.
 	 */
-	const MAX_DELETED_GUIDS = 2000;
+	const MAX_DELETED_GUIDS = 10000;
 
 	/**
 	 * Initialize the importer functionality.

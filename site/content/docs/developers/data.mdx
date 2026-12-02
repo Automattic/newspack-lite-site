@@ -87,7 +87,7 @@ An import treats a recorded GUID as already imported, and it checks every feed's
 
 An import reads only the rows for the GUIDs in the batch it is checking, primed in one query with `wp_prime_option_caches()`.
 
-The record holds up to 2,000 deletions in total. Once it is past that, the oldest rows are deleted, ordered by `option_id`, which is assigned when a row is inserted. Recording a GUID that is already in the record replaces its row rather than updating it, so that it counts as the most recent deletion. A row whose value is not a 32-character hash is skipped on read, so a hand-edited or half-written row costs that one suppression and nothing else.
+The record holds up to 10,000 deletions in total. Once it is past that, the oldest rows are deleted, ordered by `option_id`, which is assigned when a row is inserted. Recording a GUID that is already in the record replaces its row rather than updating it, so that it counts as the most recent deletion. A row whose value is not a 32-character hash is skipped on read, so a hand-edited or half-written row costs that one suppression and nothing else.
 
 Adding a feed is the only thing that clears the record, and it clears what the same feed ID recorded before. Removing a feed leaves its deletions in place: the feed recorded against a deletion is whichever feed's import created the entry, every other feed carrying the item was deduplicated away and appears nowhere, so dropping a removed feed's deletions would hand the item back to feeds that are still listing it.
 
