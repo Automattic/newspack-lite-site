@@ -374,10 +374,10 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * Emptying the trash is a permanent deletion, and the entry stays gone.
+	 * Choosing Delete Permanently on a trashed entry keeps it gone.
 	 *
-	 * This is the route a site reaches on its own, through core's scheduled
-	 * trash cleanup, so it matters more than deleting an untrashed entry.
+	 * The entries screen sends this as a forced delete. Core's own scheduled
+	 * cleanup reaches deletion by another route, covered by the next test.
 	 */
 	public function test_entry_deleted_from_the_trash_is_not_reimported() {
 		$this->import();
@@ -389,6 +389,39 @@ class Test_RSS_Importer_Deleted_Guids extends Lite_Site_TestCase {
 		$this->import();
 
 		$this->assertCount( 0, $this->entry_ids(), 'An entry emptied from the trash should not return.' );
+	}
+
+	/**
+	 * Core's scheduled trash cleanup keeps a purged entry gone.
+	 *
+	 * This is the route a site reaches without anyone choosing it, once a
+	 * trashed entry passes EMPTY_TRASH_DAYS, and it earns its own test because
+	 * `wp_scheduled_delete()` passes no force flag. That still ends in a
+	 * permanent deletion here: `wp_delete_post()` only diverts back to the
+	 * trash for posts and pages, so an entry of this type goes straight to
+	 * deletion and fires the hook the record depends on.
+	 */
+	public function test_entry_purged_by_core_cleanup_is_not_reimported() {
+		$this->import();
+
+		$entry_id = $this->entry_ids()[0];
+		wp_trash_post( $entry_id );
+
+		// Backdate the trash so core's cleanup treats the entry as due.
+		update_post_meta(
+			$entry_id,
+			'_wp_trash_meta_time',
+			time() - ( ( EMPTY_TRASH_DAYS + 1 ) * DAY_IN_SECONDS )
+		);
+
+		wp_scheduled_delete();
+
+		$this->assertNull( get_post( $entry_id ), 'Core cleanup should have deleted the trashed entry.' );
+		$this->assertCount( 0, $this->entry_ids(), 'Nothing should be left in the trash.' );
+
+		$this->import();
+
+		$this->assertCount( 0, $this->entry_ids(), 'A purged entry should not be imported again.' );
 	}
 
 	/**
