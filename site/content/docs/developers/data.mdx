@@ -79,7 +79,7 @@ While a feed imports, a transient named `nls_rss_importing_` plus the feed ID ho
 
 An import skips an item it has seen before by looking up its GUID against the entries that already exist. That query has no feed clause, so the same item carried by two feeds is imported once.
 
-Permanently deleting an entry takes its `_rss_import_guid` meta with it, which would make the item look new. So each deletion is recorded as its own option, named `nls_rss_deleted_` plus the md5 of the item's GUID, holding the ID of the feed that recorded it, and not autoloaded.
+Permanently deleting an entry takes its `_rss_import_guid` meta with it, which would make the item look new. So each deletion is recorded as its own option, named `newspack_lite_site_rss_deleted_` plus the md5 of the item's GUID, holding the ID of the feed that recorded it, and not autoloaded.
 
 Each deletion gets a row of its own. The entries screen sends a bulk delete as concurrent requests, and a shared row would be read and rewritten by each of them, keeping only the last write and losing the rest. Separate rows do not contend, and recording a GUID is idempotent, so no lock is needed.
 
@@ -155,7 +155,7 @@ Deactivating or deleting the plugin leaves its data in place. Lite Site has no u
 5. Delete the record of permanently deleted RSS entries, which is one option per deletion. This matches the options table only.
 
    ```bash
-   wp db query "DELETE FROM $(wp db prefix)options WHERE option_name LIKE 'nls\_rss\_deleted\_%'"
+   wp db query "DELETE FROM $(wp db prefix)options WHERE option_name LIKE 'newspack\_lite\_site\_rss\_deleted\_%'"
    ```
 
 6. Delete the cached articles and the other transients, which all start with `nls_`. This matches the options table only.

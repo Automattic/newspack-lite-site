@@ -26,7 +26,7 @@ const NEWSPACK_LS_SCREENSHOTS_THEME = 'newspack-theme';
 
 const NEWSPACK_LS_SCREENSHOTS_SETTINGS_OPTION = 'newspack_lite_site_settings';
 const NEWSPACK_LS_SCREENSHOTS_FEEDS_OPTION    = 'newspack_lite_site_rss_importer';
-const NEWSPACK_LS_SCREENSHOTS_DELETED_GUID_PREFIX = 'nls_rss_deleted_';
+const NEWSPACK_LS_SCREENSHOTS_DELETED_GUID_PREFIX = 'newspack_lite_site_rss_deleted_';
 const NEWSPACK_LS_SCREENSHOTS_CRON_HOOK       = 'newspack_lite_site_rss_import';
 const NEWSPACK_LS_SCREENSHOTS_ENTRY_TYPE      = 'nls_rss_entry';
 const NEWSPACK_LS_SCREENSHOTS_SUBTITLE        = 'newspack_post_subtitle';

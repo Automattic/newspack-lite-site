@@ -44,7 +44,7 @@ class RSS_Importer {
 	 * for an item deleted by mistake. See get_existing_guids() and
 	 * rest_add_feed().
 	 */
-	const DELETED_GUID_OPTION_PREFIX = 'nls_rss_deleted_';
+	const DELETED_GUID_OPTION_PREFIX = 'newspack_lite_site_rss_deleted_';
 
 	/**
 	 * Transient key prefix for per-RSS-feed import locks.
