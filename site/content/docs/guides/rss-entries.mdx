@@ -76,7 +76,15 @@ Choose **Move to Trash** from the actions menu. A message confirms it and offers
 
 A trashed entry shows the **Trash** status. Choose **Restore** to bring an entry back as a **Draft**; publish it again to show it. Choose **Delete Permanently** to remove it. Permanent deletion asks you to confirm, and it can't be undone.
 
-To keep an unwanted item off the Lite Site while the feed still lists it, choose **Restore** and leave the entry as a Draft, or open it with **Edit** and switch it to Draft. Drafts never show on the Lite Site. **Delete Permanently** brings the item back on the next import. By default WordPress holds the trash for 30 days.
+**Delete Permanently** keeps the item off the Lite Site. Later imports skip it, even while a feed still lists it, and that holds for every feed: if two partner feeds carry the same story, deleting it once is enough.
+
+To keep the entry and hide it instead, choose **Restore** and leave it as a Draft, or open it with **Edit** and switch it to Draft. Drafts never show on the Lite Site.
+
+One thing to know about trashing. By default WordPress holds the trash for 30 days and then deletes what is in it, which counts as deleting the entry permanently, so a trashed entry you leave alone ends up skipped on later imports in the same way as one you delete yourself.
+
+Removing a feed does not bring its deleted items back on its own, since another feed may still be listing them.
+
+To bring one item back, add an entry by hand with the content you want. To bring back everything a feed listed, remove the feed and then add the same address again. Copy the address down before you remove the feed, and add it back exactly as it was: an address that differs by so much as a trailing slash counts as a different feed, and adding that one brings nothing back. Its items import from scratch after that. Note what else this does: it brings back **every** item you had deleted from that feed and that the feed still lists, so check the entries list afterwards for anything you had removed on purpose.
 
 </Step>
 </Steps>
