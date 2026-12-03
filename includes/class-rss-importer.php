@@ -743,8 +743,6 @@ class RSS_Importer {
 		add_filter( 'http_request_args', [ __CLASS__, 'cap_import_request_args' ], 10, 2 ); // phpcs:ignore WordPressVIPMinimum.Hooks.RestrictedHooks.http_request_args -- not modifying timeout.
 
 		try {
-			include_once ABSPATH . WPINC . '/feed.php';
-
 			$feed = fetch_feed( $feed_url );
 
 			if ( is_wp_error( $feed ) ) {
