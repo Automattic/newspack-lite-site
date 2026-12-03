@@ -97,25 +97,6 @@ const ColorPickerFieldEdit = ( { data, onChange }: DataFormControlProps< SiteSet
 );
 
 /**
- * Custom Edit component for the Font Import URL field with placeholder and caution help text.
- */
-const FontImportUrlFieldEdit = ( { data, field, onChange }: DataFormControlProps< SiteSettings > ) => (
-	<TextControl
-		label={ field.label }
-		value={ data.font_import_url ?? '' }
-		placeholder="https://fonts.googleapis.com/css2?family=Open+Sans&display=swap"
-		onChange={ ( val: string ) => onChange( { font_import_url: val } ) }
-		help={ __(
-			'Paste the embed code or stylesheet URL from a font provider such as Google Fonts. Each extra font or weight makes pages slower to load, so add only what you need.',
-			'newspack-lite-site'
-		) }
-		withMargin={ false }
-		__nextHasNoMarginBottom
-		__next40pxDefaultSize
-	/>
-);
-
-/**
  * Custom Edit component for the Footer HTML field with code-style textarea.
  */
 const FooterHtmlFieldEdit = ( { data, field, onChange }: DataFormControlProps< SiteSettings > ) => (
@@ -232,11 +213,6 @@ export const APPEARANCE_FIELDS: Field< SiteSettings >[] = [
 		label: __( 'Primary Color', 'newspack-lite-site' ),
 		Edit: ColorPickerFieldEdit,
 	},
-	{
-		id: 'font_import_url',
-		label: __( 'Font Embed Code or URL', 'newspack-lite-site' ),
-		Edit: FontImportUrlFieldEdit,
-	},
 	...( window.newspackLiteSite?.isBlockTheme
 		? [
 				themeFontField(
@@ -262,7 +238,16 @@ export const APPEARANCE_FIELDS: Field< SiteSettings >[] = [
 					label: __( 'Body Font', 'newspack-lite-site' ),
 					type: 'text' as const,
 					description: __(
-						"Enter the font name exactly as the provider lists it, for example Open Sans. Leave empty to use each reader's system font.",
+						"Enter the font name exactly as Google Fonts lists it, for example Open Sans. Leave empty to use each reader's system font.",
+						'newspack-lite-site'
+					),
+				},
+				{
+					id: 'font_google',
+					label: __( 'Load from Google Fonts', 'newspack-lite-site' ),
+					type: 'boolean' as const,
+					description: __(
+						'Loads the Body Font from Google Fonts, so every reader sees it. Each page then makes one more request, to Google.',
 						'newspack-lite-site'
 					),
 				},

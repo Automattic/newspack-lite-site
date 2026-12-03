@@ -30,8 +30,8 @@ const SECTIONS: SettingsSection[] = [
 		title: __( 'Typography', 'newspack-lite-site' ),
 		description: IS_BLOCK_THEME
 			? __( 'Use the site’s fonts for headings and body text, or keep the reader’s system font.', 'newspack-lite-site' )
-			: __( 'Load a web font for body text, or keep the reader’s system font.', 'newspack-lite-site' ),
-		fields: IS_BLOCK_THEME ? [ 'font_heading', 'font_body' ] : [ 'font_import_url', 'font_body' ],
+			: __( 'Load a Google font for body text, or keep the reader’s system font.', 'newspack-lite-site' ),
+		fields: IS_BLOCK_THEME ? [ 'font_heading', 'font_body' ] : [ 'font_body', 'font_google' ],
 	},
 ];
 

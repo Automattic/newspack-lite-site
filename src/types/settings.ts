@@ -18,8 +18,8 @@ export interface SiteSettings {
 	external_links_new_tab: boolean;
 	ga4_measurement_id: string;
 	primary_color: string;
-	font_import_url: string;
 	font_body: string;
+	font_google: boolean;
 	font_heading: string;
 }
 

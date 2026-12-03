@@ -31,22 +31,93 @@ class Test_Lite_Site_Head_Assets extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * The font stylesheet prints with the provider URL as set, with no version added.
+	 * With Load from Google Fonts on, the Body Font's Google Fonts stylesheet prints, with no version added.
 	 */
-	public function test_prints_font_stylesheet() {
-		self::set_settings( [ 'font_import_url' => 'https://fonts.googleapis.com/css2?family=Inter&display=swap' ] );
+	public function test_prints_google_fonts_stylesheet() {
+		self::set_settings(
+			[
+				'font_body'   => 'Open Sans',
+				'font_google' => true,
+			]
+		);
 
 		$output = get_echo( [ Lite_Site::class, 'print_font_stylesheet' ] );
 
 		$this->assertStringContainsString( "id='newspack-lite-site-fonts-css'", $output );
-		$this->assertStringContainsString( "href='https://fonts.googleapis.com/css2?family=Inter&#038;display=swap'", $output );
+		$this->assertStringContainsString( "href='https://fonts.googleapis.com/css2?family=Open+Sans&#038;display=swap'", $output );
 		$this->assertStringNotContainsString( 'ver=', $output );
 	}
 
 	/**
-	 * Nothing prints without a font import URL.
+	 * The stylesheet asks for the first family in a Body Font list.
+	 */
+	public function test_google_fonts_url_uses_the_first_family() {
+		self::set_settings(
+			[
+				'font_body'   => '"Source Serif 4", Georgia, serif',
+				'font_google' => true,
+			]
+		);
+
+		$this->assertSame( 'https://fonts.googleapis.com/css2?family=Source+Serif+4&display=swap', Lite_Site::get_google_fonts_url() );
+	}
+
+	/**
+	 * A name Google Fonts can't hold, or a generic family, loads nothing.
+	 *
+	 * @dataProvider data_names_that_load_nothing
+	 *
+	 * @param string $font_body Body Font setting.
+	 */
+	public function test_google_fonts_url_refuses_other_names( string $font_body ) {
+		self::set_settings(
+			[
+				'font_body'   => $font_body,
+				'font_google' => true,
+			]
+		);
+
+		$this->assertSame( '', Lite_Site::get_google_fonts_url() );
+		$this->assertSame( '', get_echo( [ Lite_Site::class, 'print_font_stylesheet' ] ) );
+	}
+
+	/**
+	 * Body Font settings that must not reach Google Fonts.
+	 *
+	 * @return array[]
+	 */
+	public function data_names_that_load_nothing(): array {
+		return [
+			'empty'             => [ '' ],
+			'generic family'    => [ 'serif' ],
+			'query string'      => [ 'Inter&family=Roboto' ],
+			'address'           => [ 'https://attacker.example/x.css' ],
+			'encoded character' => [ 'Inter%26x' ],
+		];
+	}
+
+	/**
+	 * Nothing prints while Load from Google Fonts is off, even with a Body Font.
+	 */
+	public function test_prints_no_font_stylesheet_without_google_fonts() {
+		self::set_settings( [ 'font_body' => 'Open Sans' ] );
+
+		$this->assertSame( '', get_echo( [ Lite_Site::class, 'print_font_stylesheet' ] ) );
+	}
+
+	/**
+	 * Nothing prints with no font settings.
 	 */
 	public function test_prints_no_font_stylesheet_when_unset() {
+		$this->assertSame( '', get_echo( [ Lite_Site::class, 'print_font_stylesheet' ] ) );
+	}
+
+	/**
+	 * A font stylesheet address saved before the field was removed is never loaded.
+	 */
+	public function test_ignores_a_saved_font_address() {
+		self::set_settings( [ 'font_import_url' => 'https://attacker.example/x.css' ] );
+
 		$this->assertSame( '', get_echo( [ Lite_Site::class, 'print_font_stylesheet' ] ) );
 	}
 
@@ -92,7 +163,8 @@ class Test_Lite_Site_Head_Assets extends Lite_Site_TestCase {
 	public function test_prints_only_lite_assets() {
 		self::set_settings(
 			[
-				'font_import_url'    => 'https://fonts.googleapis.com/css2?family=Inter',
+				'font_body'          => 'Inter',
+				'font_google'        => true,
 				'ga4_measurement_id' => 'G-TEST123',
 			]
 		);
@@ -110,7 +182,8 @@ class Test_Lite_Site_Head_Assets extends Lite_Site_TestCase {
 	public function test_runs_no_site_print_callbacks() {
 		self::set_settings(
 			[
-				'font_import_url'    => 'https://fonts.googleapis.com/css2?family=Inter',
+				'font_body'          => 'Inter',
+				'font_google'        => true,
 				'ga4_measurement_id' => 'G-TEST123',
 			]
 		);

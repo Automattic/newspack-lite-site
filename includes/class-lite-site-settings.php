@@ -84,6 +84,7 @@ class Lite_Site_Settings {
 		add_action( 'current_screen', [ __CLASS__, 'maybe_redirect_legacy_entries_list' ] );
 		add_filter( 'submenu_file', [ __CLASS__, 'filter_entries_submenu_file' ] );
 		add_filter( 'rest_endpoints', [ __CLASS__, 'add_settings_validation' ] );
+		add_filter( 'option_' . self::OPTION_NAME, [ __CLASS__, 'upgrade_stored_settings' ] );
 		add_action( 'updated_option', [ __CLASS__, 'handle_updated_option' ], 10, 3 );
 		add_action( 'added_option', [ __CLASS__, 'handle_added_option' ], 10, 2 );
 	}
@@ -114,8 +115,8 @@ class Lite_Site_Settings {
 					'external_links_new_tab' => true,
 					'ga4_measurement_id'     => '',
 					'primary_color'          => '',
-					'font_import_url'        => '',
 					'font_body'              => '',
+					'font_google'            => false,
 					'font_heading'           => '',
 				],
 				'sanitize_callback' => [ __CLASS__, 'sanitize_settings' ],
@@ -178,13 +179,13 @@ class Lite_Site_Settings {
 								'type'    => 'string',
 								'default' => '',
 							],
-							'font_import_url'        => [
-								'type'    => 'string',
-								'default' => '',
-							],
 							'font_body'              => [
 								'type'    => 'string',
 								'default' => '',
+							],
+							'font_google'            => [
+								'type'    => 'boolean',
+								'default' => false,
 							],
 							'font_heading'           => [
 								'type'    => 'string',
@@ -195,6 +196,32 @@ class Lite_Site_Settings {
 				],
 			]
 		);
+	}
+
+	/**
+	 * Bring settings saved before the Font Embed Code or URL field was removed
+	 * up to date as they are read.
+	 *
+	 * The settings route reads the whole option as null when it holds a key
+	 * the schema doesn't list, which would leave the settings screens empty.
+	 * A saved Google Fonts address turns on Load from Google Fonts, so the
+	 * Body Font keeps loading; an address from any other provider is dropped,
+	 * since Lite Site no longer loads stylesheets from other sites.
+	 *
+	 * @param mixed $settings The stored option.
+	 * @return mixed The option without the old key, or the value unchanged when it is not an array.
+	 */
+	public static function upgrade_stored_settings( $settings ) {
+		if ( ! is_array( $settings ) || ! array_key_exists( 'font_import_url', $settings ) ) {
+			return $settings;
+		}
+
+		if ( ! isset( $settings['font_google'] ) ) {
+			$settings['font_google'] = 'fonts.googleapis.com' === wp_parse_url( (string) $settings['font_import_url'], PHP_URL_HOST );
+		}
+		unset( $settings['font_import_url'] );
+
+		return $settings;
 	}
 
 	/**
@@ -912,29 +939,9 @@ class Lite_Site_Settings {
 			'external_links_new_tab' => isset( $settings['external_links_new_tab'] ) ? (bool) $settings['external_links_new_tab'] : true,
 			'ga4_measurement_id'     => sanitize_text_field( $settings['ga4_measurement_id'] ?? '' ),
 			'primary_color'          => ! empty( $settings['primary_color'] ) ? ( sanitize_hex_color( $settings['primary_color'] ) ?? '' ) : '',
-			'font_import_url'        => self::sanitize_font_import_url( $settings['font_import_url'] ?? '' ),
 			'font_body'              => sanitize_text_field( $settings['font_body'] ?? '' ),
+			'font_google'            => ! empty( $settings['font_google'] ),
 			'font_heading'           => sanitize_text_field( $settings['font_heading'] ?? '' ),
 		];
-	}
-
-	/**
-	 * Sanitize a font import URL or <link> tag — always stores just the URL.
-	 *
-	 * @param string $value Raw input (URL or full <link> tag).
-	 * @return string Sanitized URL, or empty string if invalid.
-	 */
-	private static function sanitize_font_import_url( $value ) {
-		$value = trim( $value );
-		if ( empty( $value ) ) {
-			return '';
-		}
-
-		if ( str_contains( $value, '<link' ) ) {
-			preg_match( '/href=["\']([^"\']+)["\']/', $value, $matches );
-			$value = $matches[1] ?? '';
-		}
-
-		return esc_url_raw( $value );
 	}
 }

@@ -771,18 +771,33 @@ class Lite_Site {
 	}
 
 	/**
-	 * Get the font import URL set in the lite site settings.
+	 * Get the Google Fonts stylesheet address for the Body Font, on a classic
+	 * theme with Load from Google Fonts on.
 	 *
-	 * @return string Font provider URL, or empty string if not set.
+	 * The plugin builds the address from the font's name rather than taking
+	 * one from the publisher, so a lite page loads no stylesheet but Google's.
+	 * Only a name of letters, digits and spaces is sent, which covers every
+	 * Google Fonts family; a generic family such as serif sends nothing.
+	 *
+	 * @return string Stylesheet URL, or an empty string when no font should load.
 	 */
-	public static function get_font_import_url() {
+	public static function get_google_fonts_url(): string {
 		$settings = self::get_settings();
-		return ! empty( $settings['font_import_url'] ) ? $settings['font_import_url'] : '';
+		if ( wp_is_block_theme() || empty( $settings['font_google'] ) ) {
+			return '';
+		}
+
+		$family = self::build_font_family( (string) ( $settings['font_body'] ?? '' ) );
+		if ( ! preg_match( '/^"([A-Za-z0-9 ]{1,100})"/', $family, $matches ) ) {
+			return '';
+		}
+
+		return 'https://fonts.googleapis.com/css2?family=' . str_replace( ' ', '+', $matches[1] ) . '&display=swap';
 	}
 
 	/**
 	 * Print the fonts the settings choose: on a block theme, the font faces of the chosen
-	 * theme fonts; otherwise the font provider stylesheet, when one is set.
+	 * theme fonts; otherwise the Body Font's Google Fonts stylesheet, when Load from Google Fonts is on.
 	 *
 	 * Lite pages write their own <head> without wp_head(), so this prints
 	 * only this stylesheet: not the rest of what the site enqueues, and not
@@ -794,13 +809,13 @@ class Lite_Site {
 			return;
 		}
 
-		$font_import_url = self::get_font_import_url();
-		if ( ! $font_import_url ) {
+		$font_url = self::get_google_fonts_url();
+		if ( ! $font_url ) {
 			return;
 		}
 
-		// No version: a ver argument would change the URL the font provider receives.
-		wp_enqueue_style( 'newspack-lite-site-fonts', $font_import_url, [], null ); // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.MissingVersion
+		// No version: a ver argument would change the URL Google Fonts receives.
+		wp_enqueue_style( 'newspack-lite-site-fonts', $font_url, [], null ); // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.MissingVersion
 		wp_styles()->do_items( 'newspack-lite-site-fonts' );
 	}
 

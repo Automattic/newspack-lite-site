@@ -76,7 +76,7 @@ Lite Site addresses stop working. The rest of your site is not affected.
 Lite Site connects to these services only when you set them up:
 
 * **Google Analytics.** When you add a GA4 Measurement ID in Lite Site > Settings, Lite Site pages load Google's analytics script, which sends page views to Google. Google's [terms of service](https://marketingplatform.google.com/about/analytics/terms/us/) and [privacy policy](https://policies.google.com/privacy) apply.
-* **Font provider.** When you add a font import URL, Lite Site pages load that stylesheet from the provider you chose, such as Google Fonts or Adobe Fonts, and that provider's terms apply.
+* **Google Fonts.** When you turn on Load from Google Fonts in Lite Site > Settings > Appearance, Lite Site pages load the Body Font from Google Fonts (fonts.googleapis.com), which receives each reader's IP address. Google's [terms of service](https://policies.google.com/terms) and [privacy policy](https://policies.google.com/privacy) apply.
 * **RSS feeds.** When you add a feed under Lite Site > RSS, your site fetches that feed and its images on the schedule you set.
 
 == Changelog ==
