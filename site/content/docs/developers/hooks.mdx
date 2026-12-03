@@ -76,7 +76,7 @@ Adding a type gives its posts an article page only. The Lite Site homepage queri
 
 ## Styles
 
-These two actions print into the `<style>` tag of a Lite Site page. Print CSS only, with no `<style>` tags of your own. Use them for rules that depend on PHP, such as a value read from an option. For fixed rules, the **Custom CSS** setting is simpler.
+These two actions print into the `<style>` tag of a Lite Site page. Print CSS only, with no `<style>` tags of your own. Each page prints its CSS inline, so every rule adds to the weight of every page. Links that lead away from the Lite Site carry the `lite-site-external` class, so you can style them differently.
 
 ### `newspack_lite_site_styles`
 

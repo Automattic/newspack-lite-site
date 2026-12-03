@@ -36,3 +36,5 @@ node_modules
 /release
 /site
 /.wordpress-org
+AGENTS.md
+CLAUDE.md

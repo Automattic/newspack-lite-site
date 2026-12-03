@@ -743,8 +743,6 @@ class RSS_Importer {
 		add_filter( 'http_request_args', [ __CLASS__, 'cap_import_request_args' ], 10, 2 ); // phpcs:ignore WordPressVIPMinimum.Hooks.RestrictedHooks.http_request_args -- not modifying timeout.
 
 		try {
-			include_once ABSPATH . WPINC . '/feed.php';
-
 			$feed = fetch_feed( $feed_url );
 
 			if ( is_wp_error( $feed ) ) {
@@ -846,7 +844,7 @@ class RSS_Importer {
 	 */
 	private static function get_existing_guids( array $items ): array {
 		$guids = array_values(
-			array_map( fn( $item ) => self::get_item_guid( $item ), $items )
+			array_map( [ __CLASS__, 'get_item_guid' ], $items )
 		);
 
 		if ( empty( $guids ) ) {

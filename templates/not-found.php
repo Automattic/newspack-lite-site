@@ -55,8 +55,7 @@ $lite_home = home_url( Lite_Site::get_url_base() . '/' );
 	</title>
 	<?php
 	Lite_Site::print_font_stylesheet();
-	require __DIR__ . '/lite-site-styles.php';
-	Lite_Site::print_custom_css();
+	Lite_Site::print_styles();
 	Lite_Site::print_analytics_tag();
 	?>
 </head>
