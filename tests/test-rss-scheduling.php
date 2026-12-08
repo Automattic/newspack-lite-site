@@ -5,6 +5,7 @@
  * @package newspack-lite-site
  */
 
+use Newspack_Lite_Site\Initializer;
 use Newspack_Lite_Site\RSS_Importer;
 
 /**
@@ -263,5 +264,18 @@ class Test_RSS_Scheduling extends Lite_Site_TestCase {
 		RSS_Importer::restore_missing_imports();
 
 		$this->assertFalse( wp_next_scheduled( RSS_Importer::CRON_HOOK, [ $feed_id ] ), 'A paused feed stays unscheduled.' );
+	}
+
+	/**
+	 * Reactivating the plugin schedules a feed whose event was dropped while
+	 * it was inactive.
+	 */
+	public function test_activation_schedules_a_feed_that_lost_its_event() {
+		$feed_id = RSS_Importer::get_feed_id( self::PUBLIC_FEED );
+		$this->seed_feeds( [ $feed_id => $this->make_feed( 'active', 'every_5_minutes' ) ] );
+
+		Initializer::activation_hook();
+
+		$this->assertNotFalse( wp_next_scheduled( RSS_Importer::CRON_HOOK, [ $feed_id ] ), 'The feed is scheduled again.' );
 	}
 }

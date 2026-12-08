@@ -100,8 +100,12 @@ class Test_Bootstrap extends Lite_Site_TestCase {
 			'The scheduled import should be bound to the cron hook.'
 		);
 		$this->assertNotFalse(
+			has_action( 'admin_init', [ RSS_Importer::class, 'restore_missing_imports' ] ),
+			'Active feeds that lost their import event should be scheduled again on admin page loads.'
+		);
+		$this->assertFalse(
 			has_action( 'init', [ RSS_Importer::class, 'restore_missing_imports' ] ),
-			'Active feeds that lost their import event should be scheduled again on init.'
+			'Front-end page loads should not check feed imports.'
 		);
 		$this->assertNotFalse(
 			has_filter( 'cron_schedules', [ RSS_Importer::class, 'register_cron_intervals' ] ),

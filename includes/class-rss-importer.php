@@ -55,17 +55,19 @@ class RSS_Importer {
 		add_action( self::CRON_HOOK, [ __CLASS__, 'run_scheduled_import' ] );
 		add_filter( 'cron_schedules', [ __CLASS__, 'register_cron_intervals' ] ); // phpcs:ignore WordPress.WP.CronInterval.CronSchedulesInterval
 		add_action( 'rest_api_init', [ __CLASS__, 'register_rest_routes' ] );
-		add_action( 'init', [ __CLASS__, 'restore_missing_imports' ] );
+		// Activation restores them too; this catches a plugin turned back on
+		// without running its activation hook, such as by renaming its folder.
+		add_action( 'admin_init', [ __CLASS__, 'restore_missing_imports' ] );
 	}
 
 	/**
 	 * Schedule the import again for each active feed that has lost its event.
 	 *
 	 * The shorter intervals are schedules this plugin adds. When WP-Cron runs
-	 * while the plugin is inactive, as it can between a deactivation and a
-	 * reactivation, those schedules don't exist, so WordPress drops the
-	 * feed's recurring event and nothing would import again. The next run is
-	 * one interval from now, as when the feed was added.
+	 * while the plugin is inactive, those schedules don't exist, so WordPress
+	 * drops the feed's recurring event and nothing would import again. Runs on
+	 * activation and on admin page loads, never on the front end. The next
+	 * run is one interval from now, as when the feed was added.
 	 */
 	public static function restore_missing_imports() {
 		foreach ( self::get_feeds() as $feed_id => $feed ) {

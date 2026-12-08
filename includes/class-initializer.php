@@ -33,5 +33,6 @@ class Initializer {
 		Post_Type::register();
 		Lite_Site::register_rewrite_rules();
 		flush_rewrite_rules(); // phpcs:ignore
+		RSS_Importer::restore_missing_imports();
 	}
 }
