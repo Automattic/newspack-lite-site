@@ -83,11 +83,11 @@ class Test_Bootstrap extends Lite_Site_TestCase {
 		);
 		$this->assertNotFalse(
 			has_action( 'wp_after_insert_post', [ Lite_Site::class, 'invalidate_post_caches' ] ),
-			'The page cache and post lookup should be invalidated when a post is saved.'
+			'The post lookup should be invalidated when a post is saved.'
 		);
 		$this->assertNotFalse(
 			has_action( 'before_delete_post', [ Lite_Site::class, 'invalidate_deleted_post_caches' ] ),
-			'The page cache and post lookup should be invalidated before a post is deleted.'
+			'The post lookup should be invalidated before a post is deleted.'
 		);
 	}
 
@@ -98,6 +98,10 @@ class Test_Bootstrap extends Lite_Site_TestCase {
 		$this->assertNotFalse(
 			has_action( RSS_Importer::CRON_HOOK, [ RSS_Importer::class, 'run_scheduled_import' ] ),
 			'The scheduled import should be bound to the cron hook.'
+		);
+		$this->assertNotFalse(
+			has_action( 'init', [ RSS_Importer::class, 'restore_missing_imports' ] ),
+			'Active feeds that lost their import event should be scheduled again on init.'
 		);
 		$this->assertNotFalse(
 			has_filter( 'cron_schedules', [ RSS_Importer::class, 'register_cron_intervals' ] ),
