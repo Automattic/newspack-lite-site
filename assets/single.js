@@ -7,10 +7,10 @@
 ( function () {
 	// A single template can render inside another, so this block can
 	// be printed twice. A class declaration would throw on the second.
-	if ( window.liteImageLoaderReady ) {
+	if ( window.newspackLiteSiteImageLoaderReady ) {
 		return;
 	}
-	window.liteImageLoaderReady = true;
+	window.newspackLiteSiteImageLoaderReady = true;
 
 	function buildFigure( placeholder ) {
 		const { src, srcset, alt = '', caption = '', width = '', height = '' } = placeholder.dataset;

@@ -260,9 +260,9 @@ class Test_Lite_Site_Head_Assets extends Lite_Site_TestCase {
 	public function test_prints_single_script_inline() {
 		$output = get_echo( [ Lite_Site::class, 'print_single_script' ] );
 
-		$this->assertMatchesRegularExpression( '/<script id="newspack-lite-site-single-js-after">.*liteImageLoaderReady.*lite-table-scroll.*<\/script>/s', $output );
+		$this->assertMatchesRegularExpression( '/<script id="newspack-lite-site-single-js-after">.*newspackLiteSiteImageLoaderReady.*lite-table-scroll.*<\/script>/s', $output );
 		$this->assertStringNotContainsString( ' src=', $output );
-		$this->assertSame( 1, substr_count( get_echo( [ Lite_Site::class, 'print_single_script' ] ), 'liteImageLoaderReady = true' ) );
+		$this->assertSame( 1, substr_count( get_echo( [ Lite_Site::class, 'print_single_script' ] ), 'newspackLiteSiteImageLoaderReady = true' ) );
 	}
 
 	/**

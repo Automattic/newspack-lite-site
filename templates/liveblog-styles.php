@@ -13,9 +13,9 @@ defined( 'ABSPATH' ) || exit;
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included from Lite_Site::print_inline_style(), so these variables are local to that method.
 
 // The badge text is white, so a currentcolor background would hide it.
-$nls_primary_color = Lite_Site::get_primary_color();
+$newspack_lite_site_primary_color = Lite_Site::get_primary_color();
 // A theme's link color is chosen against its page background, so that pairing stays readable.
-$nls_background_color = Lite_Site::get_background_color();
+$newspack_lite_site_background_color = Lite_Site::get_background_color();
 
 ?>
 	.liveblog-status {
@@ -28,11 +28,11 @@ $nls_background_color = Lite_Site::get_background_color();
 		padding: 0.25rem 0.5rem;
 		text-transform: uppercase;
 	}
-	<?php if ( 'currentcolor' !== $nls_primary_color ) : ?>
+	<?php if ( 'currentcolor' !== $newspack_lite_site_primary_color ) : ?>
 	.liveblog-status.enable {
-		background: <?php echo esc_html( $nls_primary_color ); ?>;
-		<?php if ( $nls_background_color ) : ?>
-		color: <?php echo esc_html( $nls_background_color ); ?>;
+		background: <?php echo esc_html( $newspack_lite_site_primary_color ); ?>;
+		<?php if ( $newspack_lite_site_background_color ) : ?>
+		color: <?php echo esc_html( $newspack_lite_site_background_color ); ?>;
 		<?php endif; ?>
 	}
 	<?php endif; ?>

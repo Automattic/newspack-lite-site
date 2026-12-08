@@ -234,8 +234,8 @@ class Test_RSS_Entries_Admin extends Lite_Site_TestCase {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 		$a = self::factory()->post->create( [ 'post_type' => Post_Type::POST_TYPE ] );
 		$b = self::factory()->post->create( [ 'post_type' => Post_Type::POST_TYPE ] );
-		update_post_meta( $a, '_rss_import_feed_url', 'https://a.example/feed?key=secret' );
-		update_post_meta( $b, '_rss_import_feed_url', 'https://b.example/feed' );
+		update_post_meta( $a, '_newspack_lite_site_rss_feed_url', 'https://a.example/feed?key=secret' );
+		update_post_meta( $b, '_newspack_lite_site_rss_feed_url', 'https://b.example/feed' );
 
 		$data = $this->get_entries(
 			[
@@ -257,7 +257,7 @@ class Test_RSS_Entries_Admin extends Lite_Site_TestCase {
 	public function test_unknown_feed_id_returns_nothing() {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 		$a = self::factory()->post->create( [ 'post_type' => Post_Type::POST_TYPE ] );
-		update_post_meta( $a, '_rss_import_feed_url', 'https://a.example/feed' );
+		update_post_meta( $a, '_newspack_lite_site_rss_feed_url', 'https://a.example/feed' );
 
 		$response = $this->get_entries( [ 'feed' => md5( 'https://missing.example/feed' ) ] );
 
@@ -303,9 +303,9 @@ class Test_RSS_Entries_Admin extends Lite_Site_TestCase {
 		$a = self::factory()->post->create( [ 'post_type' => Post_Type::POST_TYPE ] );
 		$b = self::factory()->post->create( [ 'post_type' => Post_Type::POST_TYPE ] );
 		$c = self::factory()->post->create( [ 'post_type' => Post_Type::POST_TYPE ] );
-		update_post_meta( $a, '_rss_import_feed_url', 'https://a.example/feed?cat=1' );
-		update_post_meta( $b, '_rss_import_feed_url', 'https://a.example/feed?cat=2' );
-		update_post_meta( $c, '_rss_import_feed_url', 'https://b.example/feed/' );
+		update_post_meta( $a, '_newspack_lite_site_rss_feed_url', 'https://a.example/feed?cat=1' );
+		update_post_meta( $b, '_newspack_lite_site_rss_feed_url', 'https://a.example/feed?cat=2' );
+		update_post_meta( $c, '_newspack_lite_site_rss_feed_url', 'https://b.example/feed/' );
 
 		$feeds = Post_Type::get_entry_feeds();
 		$id_a  = md5( 'https://a.example/feed?cat=1' );
@@ -326,8 +326,8 @@ class Test_RSS_Entries_Admin extends Lite_Site_TestCase {
 				'post_status' => 'publish',
 			]
 		);
-		update_post_meta( $id, '_rss_import_feed_url', 'https://a.example/feed?key=secret' );
-		update_post_meta( $id, '_rss_import_source_url', 'https://a.example/story' );
+		update_post_meta( $id, '_newspack_lite_site_rss_feed_url', 'https://a.example/feed?key=secret' );
+		update_post_meta( $id, '_newspack_lite_site_rss_source_url', 'https://a.example/story' );
 		$fields = [ 'feed_id', 'feed_label', 'source_url', 'author_name', 'lite_url', 'author_avatar_urls' ];
 
 		wp_set_current_user( 0 );
@@ -363,8 +363,8 @@ class Test_RSS_Entries_Admin extends Lite_Site_TestCase {
 				'post_status' => 'publish',
 			]
 		);
-		update_post_meta( $a, '_rss_import_feed_url', 'https://a.example/feed' );
-		update_post_meta( $b, '_rss_import_feed_url', 'https://b.example/feed' );
+		update_post_meta( $a, '_newspack_lite_site_rss_feed_url', 'https://a.example/feed' );
+		update_post_meta( $b, '_newspack_lite_site_rss_feed_url', 'https://b.example/feed' );
 
 		wp_set_current_user( 0 );
 		$data = $this->get_entries( [ 'feed' => md5( 'https://a.example/feed' ) ] )->get_data();

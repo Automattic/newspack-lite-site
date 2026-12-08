@@ -30,7 +30,7 @@ class Test_Lite_Site_Single_Render extends Lite_Site_TestCase {
 			]
 		);
 
-		set_query_var( 'lite_path', 'a-story' );
+		set_query_var( 'newspack_lite_site_path', 'a-story' );
 
 		// The single template exits when its post doesn't resolve, which would
 		// end the whole run with a passing status, so fail here instead.

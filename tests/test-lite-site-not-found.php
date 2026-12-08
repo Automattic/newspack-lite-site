@@ -68,7 +68,7 @@ class Test_Lite_Site_Not_Found extends Lite_Site_TestCase {
 	 * than a bare string, and offers a way onward.
 	 */
 	public function test_missing_article_renders_a_lite_page() {
-		set_query_var( 'lite_path', '2026/01/01/no-such-article' );
+		set_query_var( 'newspack_lite_site_path', '2026/01/01/no-such-article' );
 
 		$rendered = $this->render_with_status( 'single.php' );
 		$page     = $rendered['page'];
@@ -94,10 +94,10 @@ class Test_Lite_Site_Not_Found extends Lite_Site_TestCase {
 		$path = ltrim( wp_make_link_relative( get_permalink( $post ) ), '/' );
 
 		$nested = function () {
-			$outer = get_query_var( 'lite_path' );
-			set_query_var( 'lite_path', '2026/01/01/no-such-article' );
+			$outer = get_query_var( 'newspack_lite_site_path' );
+			set_query_var( 'newspack_lite_site_path', '2026/01/01/no-such-article' );
 			Lite_Site::render_single_page();
-			set_query_var( 'lite_path', $outer );
+			set_query_var( 'newspack_lite_site_path', $outer );
 		};
 
 		$status  = 0;
@@ -108,7 +108,7 @@ class Test_Lite_Site_Not_Found extends Lite_Site_TestCase {
 
 		add_action( 'newspack_lite_site_single_after_footer', $nested );
 		add_filter( 'status_header', $capture, 10, 2 );
-		set_query_var( 'lite_path', $path );
+		set_query_var( 'newspack_lite_site_path', $path );
 
 		try {
 			$page = $this->render_single_page();
@@ -127,7 +127,7 @@ class Test_Lite_Site_Not_Found extends Lite_Site_TestCase {
 	 */
 	public function test_page_past_the_end_is_not_found() {
 		self::factory()->post->create_many( 3 );
-		set_query_var( 'lite_page', 99 );
+		set_query_var( 'newspack_lite_site_page', 99 );
 
 		$rendered = $this->render_with_status( 'archive.php' );
 
@@ -190,10 +190,10 @@ class Test_Lite_Site_Not_Found extends Lite_Site_TestCase {
 		self::factory()->post->create( [ 'post_title' => 'A listed article' ] );
 
 		$nested = function () {
-			$outer = get_query_var( 'lite_path' );
-			set_query_var( 'lite_path', '2026/01/01/no-such-article' );
+			$outer = get_query_var( 'newspack_lite_site_path' );
+			set_query_var( 'newspack_lite_site_path', '2026/01/01/no-such-article' );
 			Lite_Site::render_single_page();
-			set_query_var( 'lite_path', $outer );
+			set_query_var( 'newspack_lite_site_path', $outer );
 		};
 
 		$status  = 0;
@@ -225,10 +225,10 @@ class Test_Lite_Site_Not_Found extends Lite_Site_TestCase {
 		$path = ltrim( wp_make_link_relative( get_permalink( $post ) ), '/' );
 
 		$nested = function () {
-			$outer = get_query_var( 'lite_page' );
-			set_query_var( 'lite_page', 99 );
+			$outer = get_query_var( 'newspack_lite_site_page' );
+			set_query_var( 'newspack_lite_site_page', 99 );
 			Lite_Site::render_archive_page();
-			set_query_var( 'lite_page', $outer );
+			set_query_var( 'newspack_lite_site_page', $outer );
 		};
 
 		$status  = 0;
@@ -239,7 +239,7 @@ class Test_Lite_Site_Not_Found extends Lite_Site_TestCase {
 
 		add_action( 'newspack_lite_site_single_after_footer', $nested );
 		add_filter( 'status_header', $capture, 10, 2 );
-		set_query_var( 'lite_path', $path );
+		set_query_var( 'newspack_lite_site_path', $path );
 
 		try {
 			$page = $this->render_single_page();

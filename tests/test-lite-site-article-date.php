@@ -76,7 +76,7 @@ class Test_Lite_Site_Article_Date extends Lite_Site_TestCase {
 		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Stands in for what WordPress leaves here on a real request.
 		$GLOBALS['post'] = get_post( $this->decoy_post_id );
 
-		set_query_var( 'lite_path', get_post_field( 'post_name', $post_id ) );
+		set_query_var( 'newspack_lite_site_path', get_post_field( 'post_name', $post_id ) );
 
 		ob_start();
 		require dirname( __DIR__ ) . '/templates/single.php';

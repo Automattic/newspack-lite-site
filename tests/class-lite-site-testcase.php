@@ -119,7 +119,7 @@ abstract class Lite_Site_TestCase extends WP_UnitTestCase {
 	protected static function remove_lite_rewrite_rules() {
 		global $wp_rewrite;
 		foreach ( $wp_rewrite->extra_rules_top as $regex => $query ) {
-			if ( 0 === strpos( $query, 'index.php?is_lite=' ) ) {
+			if ( 0 === strpos( $query, 'index.php?newspack_lite_site_view=' ) ) {
 				unset( $wp_rewrite->extra_rules_top[ $regex ] );
 			}
 		}

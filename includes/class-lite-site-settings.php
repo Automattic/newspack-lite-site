@@ -878,7 +878,7 @@ class Lite_Site_Settings {
 		$enabled_changed  = ! empty( $old_value['enabled'] ) !== ! empty( $new_value['enabled'] );
 
 		if ( $url_base_changed || $enabled_changed ) {
-			set_transient( 'nls_flush_rewrite_rules', true );
+			set_transient( 'newspack_lite_site_flush_rewrite_rules', true );
 		}
 	}
 
@@ -899,7 +899,7 @@ class Lite_Site_Settings {
 		if ( ! empty( $value['enabled'] ) ) {
 			Lite_Site::remember_enabled();
 		}
-		set_transient( 'nls_flush_rewrite_rules', true );
+		set_transient( 'newspack_lite_site_flush_rewrite_rules', true );
 	}
 
 	/**

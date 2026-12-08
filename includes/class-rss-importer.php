@@ -30,7 +30,7 @@ class RSS_Importer {
 	/**
 	 * Transient key prefix for per-RSS-feed import locks.
 	 */
-	const LOCK_PREFIX = 'nls_rss_importing_';
+	const LOCK_PREFIX = 'newspack_lite_site_rss_importing_';
 
 	/**
 	 * Lock time-to-live in seconds. If a process crashes mid-import, the lock
@@ -860,7 +860,7 @@ class RSS_Importer {
 				'update_post_term_cache' => false,
 				'meta_query'             => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 					[
-						'key'     => '_rss_import_guid',
+						'key'     => '_newspack_lite_site_rss_guid',
 						'value'   => $guids,
 						'compare' => 'IN',
 					],
@@ -870,7 +870,7 @@ class RSS_Importer {
 
 		$existing_guids = [];
 		foreach ( $existing_posts as $post ) {
-			$guid = get_post_meta( $post->ID, '_rss_import_guid', true );
+			$guid = get_post_meta( $post->ID, '_newspack_lite_site_rss_guid', true );
 			if ( $guid ) {
 				$existing_guids[ $guid ] = true;
 			}
@@ -920,14 +920,14 @@ class RSS_Importer {
 			return 'failed';
 		}
 
-		update_post_meta( $post_id, '_rss_import_guid', $guid );
+		update_post_meta( $post_id, '_newspack_lite_site_rss_guid', $guid );
 
 		$source_url = $item->get_permalink();
 		if ( ! empty( $source_url ) ) {
-			update_post_meta( $post_id, '_rss_import_source_url', esc_url_raw( $source_url ) );
+			update_post_meta( $post_id, '_newspack_lite_site_rss_source_url', esc_url_raw( $source_url ) );
 		}
 
-		update_post_meta( $post_id, '_rss_import_feed_url', esc_url_raw( $feed_url ) );
+		update_post_meta( $post_id, '_newspack_lite_site_rss_feed_url', esc_url_raw( $feed_url ) );
 
 		// Detect and sideload the featured image.
 		$image_url = self::get_featured_image_url( $item );

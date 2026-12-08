@@ -27,7 +27,7 @@ const NEWSPACK_LS_SCREENSHOTS_THEME = 'newspack-theme';
 const NEWSPACK_LS_SCREENSHOTS_SETTINGS_OPTION = 'newspack_lite_site_settings';
 const NEWSPACK_LS_SCREENSHOTS_FEEDS_OPTION    = 'newspack_lite_site_rss_importer';
 const NEWSPACK_LS_SCREENSHOTS_CRON_HOOK       = 'newspack_lite_site_rss_import';
-const NEWSPACK_LS_SCREENSHOTS_ENTRY_TYPE      = 'nls_rss_entry';
+const NEWSPACK_LS_SCREENSHOTS_ENTRY_TYPE      = 'newspack_lite_rss';
 const NEWSPACK_LS_SCREENSHOTS_SUBTITLE        = 'newspack_post_subtitle';
 
 /**
@@ -489,7 +489,7 @@ function newspack_ls_screenshots_seed( $content, $fresh ) {
 	newspack_ls_screenshots_save_state( $state );
 
 	wp_cache_flush();
-	set_transient( 'nls_flush_rewrite_rules', true );
+	set_transient( 'newspack_lite_site_flush_rewrite_rules', true );
 }
 
 /**
@@ -921,9 +921,9 @@ function newspack_ls_screenshots_seed_entries( $entries, $feeds, $users ) {
 			],
 			$entry['age']
 		);
-		update_post_meta( $entry_id, '_rss_import_guid', $entry['guid'] );
-		update_post_meta( $entry_id, '_rss_import_source_url', esc_url_raw( $entry['source'] ) );
-		update_post_meta( $entry_id, '_rss_import_feed_url', esc_url_raw( $feed['url'] ) );
+		update_post_meta( $entry_id, '_newspack_lite_site_rss_guid', $entry['guid'] );
+		update_post_meta( $entry_id, '_newspack_lite_site_rss_source_url', esc_url_raw( $entry['source'] ) );
+		update_post_meta( $entry_id, '_newspack_lite_site_rss_feed_url', esc_url_raw( $feed['url'] ) );
 	}
 }
 
@@ -1103,7 +1103,7 @@ function newspack_ls_screenshots_remove( $everything ) {
 		wp_delete_file( $fakes );
 	}
 	wp_cache_flush();
-	set_transient( 'nls_flush_rewrite_rules', true );
+	set_transient( 'newspack_lite_site_flush_rewrite_rules', true );
 }
 
 /**

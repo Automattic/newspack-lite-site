@@ -16,7 +16,7 @@ class Test_Lite_Site_Settings extends Lite_Site_TestCase {
 	/**
 	 * The transient used to defer a rewrite rule flush.
 	 */
-	const FLUSH_TRANSIENT = 'nls_flush_rewrite_rules';
+	const FLUSH_TRANSIENT = 'newspack_lite_site_flush_rewrite_rules';
 
 	/**
 	 * Clear the deferred flush flag between tests.

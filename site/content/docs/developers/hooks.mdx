@@ -59,7 +59,7 @@ add_filter( 'newspack_lite_site_allowed_html', function ( $allowed_html ) {
 
 Sets which post types can have a Lite Site article page. A post of any other type shows "Page not found." at its Lite Site address. Use it to add a content type, such as events or a custom story format, or to remove one.
 
-The default is `[ 'post', 'page', 'nls_rss_entry' ]`, so posts, pages, and imported RSS entries. This is also the list the single article template checks.
+The default is `[ 'post', 'page', 'newspack_lite_rss' ]`, so posts, pages, and imported RSS entries. This is also the list the single article template checks.
 
 | Argument | Type | Description |
 | --- | --- | --- |
@@ -72,7 +72,7 @@ add_filter( 'newspack_lite_site_supported_post_types', function ( $types ) {
 } );
 ```
 
-Adding a type gives its posts an article page only. The Lite Site homepage queries posts and RSS entries (`post` and `nls_rss_entry`) and ignores this filter, so an added type, pages included, is reachable by its link but never listed there. A type also needs a public address that WordPress can match to a post. The category and tag filters in Settings apply to an added type only if it uses those taxonomies.
+Adding a type gives its posts an article page only. The Lite Site homepage queries posts and RSS entries (`post` and `newspack_lite_rss`) and ignores this filter, so an added type, pages included, is reachable by its link but never listed there. A type also needs a public address that WordPress can match to a post. The category and tag filters in Settings apply to an added type only if it uses those taxonomies.
 
 ## Styles
 

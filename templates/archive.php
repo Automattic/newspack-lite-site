@@ -15,7 +15,7 @@ $categories          = Lite_Site::get_categories();
 $tags                = Lite_Site::get_tags();
 $excluded_categories = Lite_Site::get_excluded_categories();
 $excluded_tags       = Lite_Site::get_excluded_tags();
-$current_page        = max( 1, absint( get_query_var( 'lite_page', 1 ) ) );
+$current_page        = max( 1, absint( get_query_var( 'newspack_lite_site_page', 1 ) ) );
 
 $archive_page = Lite_Site::get_archive_page( $current_page );
 $lite_posts   = $archive_page['posts'];

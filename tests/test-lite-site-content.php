@@ -1012,9 +1012,9 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 		$vars = Lite_Site::register_query_vars( [ 'existing_var' ] );
 
 		$this->assertContains( 'existing_var', $vars, 'Existing query vars should be preserved.' );
-		$this->assertContains( 'is_lite', $vars, 'The lite site flag should be registered.' );
-		$this->assertContains( 'lite_path', $vars, 'The lite path should be registered.' );
-		$this->assertContains( 'lite_page', $vars, 'The lite page number should be registered.' );
+		$this->assertContains( 'newspack_lite_site_view', $vars, 'The lite site flag should be registered.' );
+		$this->assertContains( 'newspack_lite_site_path', $vars, 'The lite path should be registered.' );
+		$this->assertContains( 'newspack_lite_site_page', $vars, 'The lite page number should be registered.' );
 	}
 
 	/**

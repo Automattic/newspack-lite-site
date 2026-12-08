@@ -11,12 +11,12 @@ defined( 'ABSPATH' ) || exit;
 
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included from Lite_Site::include_single_template(), so these variables are local to that method.
 
-$current_post = Lite_Site::resolve_post( get_query_var( 'lite_path' ) );
+$current_post = Lite_Site::resolve_post( get_query_var( 'newspack_lite_site_path' ) );
 
 if ( ! $current_post || ! in_array( $current_post->post_type, Lite_Site::get_supported_post_types(), true ) ) {
 	// A protected post resolves to nothing, since its content can't be shown
 	// here. Saying so beats a page that reads as though the story is missing.
-	$protected_post = Lite_Site::get_protected_post( get_query_var( 'lite_path' ) );
+	$protected_post = Lite_Site::get_protected_post( get_query_var( 'newspack_lite_site_path' ) );
 
 	if ( $protected_post ) {
 		require __DIR__ . '/protected.php';

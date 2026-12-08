@@ -272,7 +272,7 @@ class Lite_Site {
 	 * @return bool True if it's a lite site request, false otherwise.
 	 */
 	public static function is_lite_site_request() {
-		$is_lite = get_query_var( 'is_lite' );
+		$is_lite = get_query_var( 'newspack_lite_site_view' );
 		return ! empty( $is_lite );
 	}
 
@@ -1170,8 +1170,10 @@ class Lite_Site {
 	/**
 	 * Register rewrite rules for lite site pages and flush if a settings change is pending.
 	 *
-	 * The rules exist only once Lite Site has been turned on. Until then,
-	 * rules saved while they were registered for every site are flushed once.
+	 * The rules exist only once Lite Site has been turned on. Saved rules of
+	 * another shape are flushed once: those saved while the rules were
+	 * registered for every site, and those saved by a version that routed
+	 * with the `is_lite` query var.
 	 */
 	public static function register_rewrite_rules() {
 		if ( self::is_enabled() ) {
@@ -1179,42 +1181,45 @@ class Lite_Site {
 		}
 
 		$url_base = self::get_url_base();
-		$flush    = (bool) get_transient( 'nls_flush_rewrite_rules' );
+		$flush    = (bool) get_transient( 'newspack_lite_site_flush_rewrite_rules' );
 
 		if ( self::has_been_enabled() ) {
 			// Archive: /{url_base}.
 			add_rewrite_rule(
 				'^' . $url_base . '/?$',
-				'index.php?is_lite=archive',
+				'index.php?newspack_lite_site_view=archive',
 				'top'
 			);
 
 			// Archive paginated: /{url_base}/page/{n}. Must come before the single post catch-all.
 			add_rewrite_rule(
 				'^' . $url_base . '/page/([0-9]+)/?$',
-				'index.php?is_lite=archive&lite_page=$matches[1]',
+				'index.php?newspack_lite_site_view=archive&newspack_lite_site_page=$matches[1]',
 				'top'
 			);
 
 			// Single: /{url_base}/{post-slug}.
 			add_rewrite_rule(
 				'^' . $url_base . '/(.+)/?$',
-				'index.php?is_lite=single&lite_path=$matches[1]',
+				'index.php?newspack_lite_site_view=single&newspack_lite_site_path=$matches[1]',
 				'top'
 			);
-		} else {
-			$saved_rules = get_option( 'rewrite_rules' );
-			$saved_query = is_array( $saved_rules ) ? ( $saved_rules[ '^' . $url_base . '/?$' ] ?? '' ) : '';
-			// The lock keeps requests that arrive together, before the first flush is saved, from each flushing.
-			if ( is_string( $saved_query ) && 0 === strpos( $saved_query, 'index.php?is_lite=' ) && ! get_transient( 'nls_flush_lock' ) ) {
-				set_transient( 'nls_flush_lock', 1, MINUTE_IN_SECONDS );
-				$flush = true;
-			}
+		}
+
+		$saved_rules = get_option( 'rewrite_rules' );
+		$saved_query = is_array( $saved_rules ) ? ( $saved_rules[ '^' . $url_base . '/?$' ] ?? '' ) : '';
+		$is_stale    = is_string( $saved_query )
+			&& preg_match( '/^index\.php\?(?:is_lite|newspack_lite_site_view)=/', $saved_query )
+			&& ( ! self::has_been_enabled() || 'index.php?newspack_lite_site_view=archive' !== $saved_query );
+		// The lock keeps requests that arrive together, before the first flush is saved, from each flushing.
+		if ( $is_stale && ! get_transient( 'newspack_lite_site_flush_lock' ) ) {
+			set_transient( 'newspack_lite_site_flush_lock', 1, MINUTE_IN_SECONDS );
+			$flush = true;
 		}
 
 		// Deferred flush: triggered by a settings change, runs here so rules are already in $wp_rewrite.
 		if ( $flush ) {
-			delete_transient( 'nls_flush_rewrite_rules' );
+			delete_transient( 'newspack_lite_site_flush_rewrite_rules' );
 			flush_rewrite_rules(); // phpcs:ignore
 		}
 	}
@@ -1233,9 +1238,9 @@ class Lite_Site {
 		return array_merge(
 			$vars,
 			[
-				'is_lite',
-				'lite_path',
-				'lite_page',
+				'newspack_lite_site_view',
+				'newspack_lite_site_path',
+				'newspack_lite_site_page',
 			]
 		);
 	}
@@ -1247,7 +1252,7 @@ class Lite_Site {
 	 * site, so they work again as soon as it is turned back on.
 	 */
 	public static function handle_lite_site_templates() {
-		$is_lite = get_query_var( 'is_lite' );
+		$is_lite = get_query_var( 'newspack_lite_site_view' );
 
 		if ( ! $is_lite ) {
 			return;
@@ -1274,7 +1279,7 @@ class Lite_Site {
 	/**
 	 * The full-site address a lite address leads to while Lite Site is off.
 	 *
-	 * @param string $is_lite The request's `is_lite` query var.
+	 * @param string $is_lite The request's `newspack_lite_site_view` query var.
 	 * @return string The permalink of the article at the lite address, or the homepage for any other lite address.
 	 */
 	private static function get_full_version_url( $is_lite ): string {
@@ -1282,7 +1287,7 @@ class Lite_Site {
 			return home_url( '/' );
 		}
 
-		$path    = get_query_var( 'lite_path' );
+		$path    = get_query_var( 'newspack_lite_site_path' );
 		$post_id = is_string( $path ) && '' !== $path ? self::lookup_post_id( $path ) : 0;
 		$post    = $post_id ? get_post( $post_id ) : null;
 
@@ -1613,7 +1618,7 @@ class Lite_Site {
 		// saving clears, but not decoded: misses are cached too, and a decoded
 		// key would let a variant that finds nothing, like `my%2Dpost`, cache
 		// a miss for `my-post`.
-		return 'nls_post_' . md5( self::lowercase_percent_escapes( trim( $path, '/' ) ) );
+		return 'newspack_lite_site_post_' . md5( self::lowercase_percent_escapes( trim( $path, '/' ) ) );
 	}
 
 	/**

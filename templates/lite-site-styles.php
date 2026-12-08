@@ -46,12 +46,12 @@ defined( 'ABSPATH' ) || exit;
 		margin: 0 0 1.5rem;
 	}
 	@media ( prefers-reduced-motion: no-preference ) {
-		@keyframes nls-fade-in {
+		@keyframes newspack-lite-site-fade-in {
 			from { opacity: 0; }
 			to { opacity: 1; }
 		}
 		.content figure {
-			animation: nls-fade-in 0.3s ease;
+			animation: newspack-lite-site-fade-in 0.3s ease;
 		}
 	}
 	.content figure img {
