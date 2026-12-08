@@ -58,7 +58,7 @@ Posts, pages and imported RSS entries. Developers can add other post types with 
 
 = Can I use this with a caching plugin? =
 
-Yes. Lite Site caches each article for 15 minutes and clears it when the article changes. A page caching plugin adds a second layer.
+Yes, and on a busy site we recommend one. Lite Site doesn't cache its pages itself, so a page cache is what spares the server during a traffic spike. Lite Site pages are the same for every reader, so a page cache can store them.
 
 = What happens if I deactivate the plugin? =
 

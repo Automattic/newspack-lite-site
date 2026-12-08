@@ -168,18 +168,33 @@ abstract class Lite_Site_TestCase extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The page cache key the lite single handler builds for a request, once
-	 * WordPress has routed it.
+	 * Render a lite single page and return what it printed.
 	 *
-	 * @param string $request_uri Request URI, as the server reports it.
-	 * @return string The transient key.
+	 * @return string The page HTML.
 	 */
-	protected function get_request_page_cache_key( $request_uri ) {
-		$_SERVER['REQUEST_URI'] = $request_uri;
-		$GLOBALS['wp']->parse_request();
-		$cache_key = Lite_Site::get_request_page_cache_key();
-		tests_reset__SERVER();
-		return $cache_key;
+	protected function render_single_page(): string {
+		ob_start();
+		try {
+			Lite_Site::render_single_page();
+		} finally {
+			$page = (string) ob_get_clean();
+		}
+		return $page;
+	}
+
+	/**
+	 * Render the lite archive page and return what it printed.
+	 *
+	 * @return string The page HTML.
+	 */
+	protected function render_archive_page(): string {
+		ob_start();
+		try {
+			Lite_Site::render_archive_page();
+		} finally {
+			$page = (string) ob_get_clean();
+		}
+		return $page;
 	}
 
 	/**

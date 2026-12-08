@@ -2,8 +2,8 @@
 /**
  * Template for the page that stands in for a password-protected post.
  *
- * A lite page is cached and served to every reader, so it has no way to check
- * a password and never renders a protected post's content. This says so and
+ * A lite page is the same for every reader and has no password form, so it
+ * has no way to check a password and never renders a protected post's content. This says so and
  * points at the full version, where the password can be entered, rather than
  * leaving the reader with a page that says the story is not there.
  *
@@ -18,11 +18,11 @@ defined( 'ABSPATH' ) || exit;
 
 ?>
 <!DOCTYPE html>
-<html lang="<?php bloginfo( 'language' ); ?>">
+<html lang="<?php echo esc_attr( get_bloginfo( 'language' ) ); ?>">
 <head>
-	<meta charset="<?php bloginfo( 'charset' ); ?>">
+	<meta charset="<?php echo esc_attr( get_bloginfo( 'charset' ) ); ?>">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title><?php echo esc_html( $protected_post->post_title ); ?> - <?php bloginfo( 'name' ); ?></title>
+	<title><?php echo esc_html( $protected_post->post_title ); ?> - <?php echo esc_html( get_bloginfo( 'name' ) ); ?></title>
 	<link rel="canonical" href="<?php echo esc_url( get_permalink( $protected_post ) ); ?>">
 	<meta name="robots" content="noindex, follow">
 	<?php
@@ -50,7 +50,7 @@ defined( 'ABSPATH' ) || exit;
 	if ( ! empty( $footer_html ) ) :
 		?>
 		<footer class="site-footer">
-			<?php echo Lite_Site::sanitize_fragment( $footer_html ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sanitize_fragment() strips this plugin's control classes and runs wp_kses_post(). ?>
+			<?php echo wp_kses_post( Lite_Site::strip_reserved_classes( $footer_html ) ); ?>
 		</footer>
 	<?php endif; ?>
 </body>

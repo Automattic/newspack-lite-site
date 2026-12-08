@@ -36,11 +36,11 @@ if ( $is_liveblog ) {
 }
 ?>
 <!DOCTYPE html>
-<html lang="<?php bloginfo( 'language' ); ?>">
+<html lang="<?php echo esc_attr( get_bloginfo( 'language' ) ); ?>">
 <head>
-	<meta charset="<?php bloginfo( 'charset' ); ?>">
+	<meta charset="<?php echo esc_attr( get_bloginfo( 'charset' ) ); ?>">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title><?php echo esc_html( $current_post->post_title ); ?> - <?php bloginfo( 'name' ); ?></title>
+	<title><?php echo esc_html( $current_post->post_title ); ?> - <?php echo esc_html( get_bloginfo( 'name' ) ); ?></title>
 	<link rel="canonical" href="<?php echo esc_url( get_permalink( $current_post ) ); ?>">
 	<meta name="robots" content="noindex, follow">
 	<?php
@@ -59,7 +59,7 @@ if ( $is_liveblog ) {
 			<h1><?php echo esc_html( $current_post->post_title ); ?></h1>
 			<div class="meta">
 				<div class="authors">
-					<?php echo Lite_Site::sanitize_fragment( Lite_Site::get_authors( $current_post ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sanitize_fragment() strips this plugin's control classes and runs wp_kses_post(). ?>
+					<?php echo wp_kses_post( Lite_Site::strip_reserved_classes( Lite_Site::get_authors( $current_post ) ) ); ?>
 				</div>
 				<div class="date">
 					<?php echo esc_html( get_the_date( '', $current_post ) ); ?>
@@ -69,7 +69,7 @@ if ( $is_liveblog ) {
 
 			<?php if ( $post_content ) : ?>
 				<div class="content">
-					<?php echo Lite_Site::wrap_tables_for_scrolling( wp_kses_post( $post_content ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Sanitized above; the wrapper adds only balanced div tags and an esc_attr__() label. ?>
+					<?php echo wp_kses_post( Lite_Site::wrap_tables_for_scrolling( wp_kses_post( $post_content ) ) ); ?>
 				</div>
 				<?php if ( $is_liveblog ) : ?>
 					<hr class="separator">
@@ -100,7 +100,7 @@ if ( $is_liveblog ) {
 									<?php endif; ?>
 								</div>
 								<div class="liveblog-entry-content">
-									<?php echo Lite_Site::wrap_tables_for_scrolling( wp_kses_post( Lite_Site::clean_content( $entry->comment_content ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Sanitized above; the wrapper adds only balanced div tags and an esc_attr__() label. ?>
+									<?php echo wp_kses_post( Lite_Site::wrap_tables_for_scrolling( wp_kses_post( Lite_Site::clean_content( $entry->comment_content ) ) ) ); ?>
 								</div>
 							</div>
 						<?php endforeach; ?>
@@ -118,7 +118,7 @@ if ( $is_liveblog ) {
 		?>
 		<hr class="separator">
 		<footer class="site-footer">
-			<?php echo Lite_Site::sanitize_fragment( $footer_html ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sanitize_fragment() strips this plugin's control classes and runs wp_kses_post(). ?>
+			<?php echo wp_kses_post( Lite_Site::strip_reserved_classes( $footer_html ) ); ?>
 		</footer>
 	<?php endif; ?>
 
@@ -127,7 +127,8 @@ if ( $is_liveblog ) {
 	 * Fires after the footer of the lite site single post page.
 	 *
 	 * Callbacks run as a signed-out reader, like the rest of the page, since
-	 * what they print can be cached and served to every reader.
+	 * a page cache in front of WordPress can serve what they print to every
+	 * reader.
 	 *
 	 * @param \WP_Post $current_post The current post.
 	 */

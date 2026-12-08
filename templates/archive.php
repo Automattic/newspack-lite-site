@@ -33,12 +33,12 @@ $has_posts = ! empty( $lite_posts );
 
 ?>
 <!DOCTYPE html>
-<html lang="<?php bloginfo( 'language' ); ?>">
+<html lang="<?php echo esc_attr( get_bloginfo( 'language' ) ); ?>">
 <head>
-	<meta charset="<?php bloginfo( 'charset' ); ?>">
+	<meta charset="<?php echo esc_attr( get_bloginfo( 'charset' ) ); ?>">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<meta name="robots" content="noindex, follow">
-	<title><?php bloginfo( 'name' ); ?></title>
+	<title><?php echo esc_html( get_bloginfo( 'name' ) ); ?></title>
 	<?php
 	Lite_Site::print_font_stylesheet();
 	Lite_Site::print_styles();
@@ -50,7 +50,7 @@ $has_posts = ! empty( $lite_posts );
 		<a href="<?php echo esc_url( home_url() ); ?>"><?php esc_html_e( 'View full site', 'newspack-lite-site' ); ?></a>
 	</header>
 	<main>
-		<h1><?php bloginfo( 'name' ); ?></h1>
+		<h1><?php echo esc_html( get_bloginfo( 'name' ) ); ?></h1>
 		<hr class="separator">
 		<?php if ( $has_posts ) : ?>
 			<ul class="post-list">
@@ -88,7 +88,7 @@ $has_posts = ! empty( $lite_posts );
 		?>
 		<hr class="separator">
 		<footer class="site-footer">
-			<?php echo Lite_Site::sanitize_fragment( $footer_html ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sanitize_fragment() strips this plugin's control classes and runs wp_kses_post(). ?>
+			<?php echo wp_kses_post( Lite_Site::strip_reserved_classes( $footer_html ) ); ?>
 		</footer>
 	<?php endif; ?>
 

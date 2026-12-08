@@ -18,7 +18,6 @@ defined( 'ABSPATH' ) || exit;
 		<?php if ( Lite_Site::get_text_color() ) : ?>
 		color: <?php echo esc_html( Lite_Site::get_text_color() ); ?>;
 		<?php endif; ?>
-		font-family: <?php echo Lite_Site::get_font_family(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Quoted and stripped of characters that end a declaration or the style element; esc_html() would turn the quotes into entities. ?>;
 		font-size: clamp( 1.125rem, 0.929rem + 0.402vw, 1.25rem );
 		line-height: 1.6;
 		margin: 0 auto;
@@ -30,11 +29,6 @@ defined( 'ABSPATH' ) || exit;
 		line-height: 1.25;
 		margin: 0 0 2rem;
 	}
-	<?php if ( Lite_Site::get_heading_font_family() ) : ?>
-	h1, h2, h3, h4, h5, h6 {
-		font-family: <?php echo Lite_Site::get_heading_font_family(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Quoted and stripped of characters that end a declaration or the style element; esc_html() would turn the quotes into entities. ?>;
-	}
-	<?php endif; ?>
 	ul.post-list {
 		list-style: none;
 		padding-left: 0;

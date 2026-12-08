@@ -110,7 +110,7 @@ Runs after the footer of a Lite Site article.
 | --- | --- | --- |
 | `$current_post` | `WP_Post` | The post the page shows. |
 
-The page is stored for 15 minutes and served to every reader, so callbacks run as a signed-out reader. Don't print anything specific to the person who is viewing it.
+Callbacks run as a signed-out reader, since a page cache in front of WordPress can serve the page to every reader. Don't print anything specific to the person who is viewing it.
 
 ```php
 add_action( 'newspack_lite_site_single_after_footer', function ( $current_post ) {

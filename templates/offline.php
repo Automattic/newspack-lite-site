@@ -14,11 +14,11 @@ defined( 'ABSPATH' ) || exit;
 
 ?>
 <!DOCTYPE html>
-<html lang="<?php bloginfo( 'language' ); ?>">
+<html lang="<?php echo esc_attr( get_bloginfo( 'language' ) ); ?>">
 <head>
-	<meta charset="<?php bloginfo( 'charset' ); ?>">
+	<meta charset="<?php echo esc_attr( get_bloginfo( 'charset' ) ); ?>">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
-	<title><?php esc_html_e( 'You\'re offline', 'newspack-lite-site' ); ?> - <?php bloginfo( 'name' ); ?></title>
+	<title><?php esc_html_e( 'You\'re offline', 'newspack-lite-site' ); ?> - <?php echo esc_html( get_bloginfo( 'name' ) ); ?></title>
 	<?php Lite_Site::print_font_stylesheet(); ?>
 	<?php Lite_Site::print_styles(); ?>
 </head>
@@ -39,7 +39,7 @@ defined( 'ABSPATH' ) || exit;
 		?>
 		<hr class="separator">
 		<footer class="site-footer">
-			<?php echo Lite_Site::sanitize_fragment( $newspack_lite_site_footer_html ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sanitize_fragment() strips this plugin's control classes and runs wp_kses_post(). ?>
+			<?php echo wp_kses_post( Lite_Site::strip_reserved_classes( $newspack_lite_site_footer_html ) ); ?>
 		</footer>
 	<?php endif; ?>
 

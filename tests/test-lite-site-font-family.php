@@ -107,13 +107,13 @@ class Test_Lite_Site_Font_Family extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * The template prints the quotes as characters, not entities.
+	 * The page prints the quotes as characters, not entities.
 	 */
 	public function test_template_prints_unescaped_quotes() {
 		self::set_settings( [ 'font_body' => 'Source Serif 4' ] );
 
 		ob_start();
-		include dirname( __DIR__ ) . '/templates/lite-site-styles.php';
+		Lite_Site::print_styles();
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'font-family: "Source Serif 4";', $output );
@@ -170,7 +170,7 @@ class Test_Lite_Site_Font_Family extends Lite_Site_TestCase {
 		$this->assertSame( 'system-ui, -apple-system, sans-serif', Lite_Site::get_heading_font_family() );
 
 		ob_start();
-		include dirname( __DIR__ ) . '/templates/lite-site-styles.php';
+		Lite_Site::print_styles();
 		$output = ob_get_clean();
 		$this->assertMatchesRegularExpression( '/h1, h2, h3, h4, h5, h6 \{\s*font-family: system-ui, -apple-system, sans-serif;/', $output );
 	}

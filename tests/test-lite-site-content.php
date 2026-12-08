@@ -1750,10 +1750,12 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 	 * and a data attribute on a div and a button, so on its own it leaves a
 	 * forged placeholder whole for the page's own script to act on.
 	 */
-	public function test_sanitize_fragment_clears_a_forged_placeholder() {
-		$fragment = Lite_Site::sanitize_fragment(
-			'By Someone <div class="lite-image-placeholder" data-src="https://tracker.some-other-domain.test/p.gif">'
-			. '<button class="lite-image-load-btn" type="button">Load image</button></div>'
+	public function test_strip_reserved_classes_clears_a_forged_placeholder() {
+		$fragment = wp_kses_post(
+			Lite_Site::strip_reserved_classes(
+				'By Someone <div class="lite-image-placeholder" data-src="https://tracker.some-other-domain.test/p.gif">'
+				. '<button class="lite-image-load-btn" type="button">Load image</button></div>'
+			)
 		);
 
 		$this->assertStringNotContainsString( 'lite-image-placeholder', $fragment, 'The placeholder class does not reach the page.' );
