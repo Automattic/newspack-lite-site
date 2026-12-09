@@ -1527,6 +1527,8 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 			substr_count( $content, 'lite-image-placeholder' ),
 			'Both photographs are offered.'
 		);
+		// Attribute order differs between WordPress versions, so these match within
+		// one tag in any order.
 		$this->assertMatchesRegularExpression(
 			'/<span(?=[^>]*data-src="https:\/\/some-other-domain\.test\/one\.jpg")[^>]*data-alt="First photo"/',
 			$content,
