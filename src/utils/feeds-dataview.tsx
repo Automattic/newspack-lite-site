@@ -86,7 +86,7 @@ export const FEED_FIELDS: Field< Feed >[] = [
 							tooltip={
 								<>
 									{ item.last_result?.error } <br />
-									{ __( 'Edit the feed for options.', 'newspack-lite-site' ) }
+									{ __( 'Use Import Now to try again.', 'newspack-lite-site' ) }
 								</>
 							}
 						/>

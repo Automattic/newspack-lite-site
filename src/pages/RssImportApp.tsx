@@ -32,12 +32,14 @@ export const feedsCountLabel = ( count: number, formatted: string ) =>
  *
  * Lists the scheduled feeds and filters them. The feed state and the add/edit drawer live on the RSS page.
  *
- * @param props           Component props.
- * @param props.feeds     The feeds.
- * @param props.isLoading Whether the feeds are still loading.
- * @param props.onAdd     Opens the drawer to add a feed.
- * @param props.onEdit    Opens the drawer to edit a feed.
- * @param props.onDelete  Deletes the given feeds.
+ * @param props             Component props.
+ * @param props.feeds       The feeds.
+ * @param props.isLoading   Whether the feeds are still loading.
+ * @param props.onAdd       Opens the drawer to add a feed.
+ * @param props.onEdit      Opens the drawer to edit a feed.
+ * @param props.onDelete    Deletes the given feeds.
+ * @param props.onImport    Imports the given feed now.
+ * @param props.isImporting Whether an import is already running.
  */
 export const RssImportApp = ( {
 	feeds,
@@ -45,12 +47,16 @@ export const RssImportApp = ( {
 	onAdd,
 	onEdit,
 	onDelete,
+	onImport,
+	isImporting,
 }: {
 	feeds: Feed[];
 	isLoading: boolean;
 	onAdd: () => void;
 	onEdit: ( feed: Feed ) => void;
 	onDelete: ( feedIds: string[] ) => Promise< boolean >;
+	onImport: ( feedId: string ) => Promise< boolean >;
+	isImporting: boolean;
 } ) => {
 	let content;
 	if ( isLoading ) {
@@ -83,7 +89,16 @@ export const RssImportApp = ( {
 			</Stack>
 		);
 	} else {
-		content = <FeedsList feeds={ feeds } onEdit={ onEdit } onDelete={ onDelete } countLabel={ feedsCountLabel } />;
+		content = (
+			<FeedsList
+				feeds={ feeds }
+				onEdit={ onEdit }
+				onDelete={ onDelete }
+				onImport={ onImport }
+				isImporting={ isImporting }
+				countLabel={ feedsCountLabel }
+			/>
+		);
 	}
 
 	return (

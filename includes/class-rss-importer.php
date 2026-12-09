@@ -250,8 +250,9 @@ class RSS_Importer {
 	 * Register and schedule a new RSS feed.
 	 *
 	 * Validates the RSS feed URL, author, import interval and optional status submitted by the admin UI,
-	 * persists the RSS feed configuration, schedules the first WP-Cron import event unless the feed is added paused, and
-	 * returns the full refreshed RSS feeds list.
+	 * persists the RSS feed configuration, schedules the first WP-Cron import one interval from now unless the feed is
+	 * added paused, and returns the full refreshed RSS feeds list. Use the feed's import action to pull it in straight
+	 * away rather than waiting for that first run.
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response|\WP_Error
@@ -310,13 +311,11 @@ class RSS_Importer {
 		if ( 'paused' === $feeds[ $feed_id ]['status'] ) {
 			wp_clear_scheduled_hook( self::CRON_HOOK, [ $feed_id ] );
 			$scheduled = true;
-		} elseif ( wp_next_scheduled( self::CRON_HOOK, [ $feed_id ] ) ) {
-			$scheduled = true;
 		} else {
-			$scheduled = wp_schedule_event( time(), $interval, self::CRON_HOOK, [ $feed_id ] );
+			$scheduled = self::schedule_feed_import( $feed_id, $interval );
 		}
 
-		if ( false === $scheduled ) {
+		if ( ! $scheduled ) {
 			return new \WP_Error(
 				'schedule_failed',
 				__( 'Failed to schedule the RSS feed.', 'newspack-lite-site' ),
@@ -334,9 +333,12 @@ class RSS_Importer {
 	 *
 	 * Only the fields present in the request are validated and changed. The URL is
 	 * the feed's identity and cannot be edited. Scheduling follows the change: pausing
-	 * clears the cron event, resuming schedules a fresh one, and changing the interval
-	 * of an active feed keeps its next run time, capped at one new interval from now, so no
-	 * import is triggered early and none is delayed past what the new interval allows.
+	 * clears the cron event, resuming schedules the next import one interval from now, and
+	 * changing the interval of an active feed keeps its next run time, capped at one new
+	 * interval from now, so no import is triggered early and none is delayed past what the
+	 * new interval allows. A next run that has already gone by is replaced by one interval
+	 * from now, since the stale time tells a publisher nothing about the interval they just
+	 * chose.
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response|\WP_Error
@@ -393,9 +395,7 @@ class RSS_Importer {
 		if ( $was_active && ! $is_active ) {
 			wp_clear_scheduled_hook( self::CRON_HOOK, [ $feed_id ] );
 		} elseif ( ! $was_active && $is_active ) {
-			wp_clear_scheduled_hook( self::CRON_HOOK, [ $feed_id ] );
-
-			if ( false === wp_schedule_event( time(), $feed['interval'], self::CRON_HOOK, [ $feed_id ] ) ) {
+			if ( ! self::schedule_feed_import( $feed_id, $feed['interval'] ) ) {
 				return new \WP_Error(
 					'schedule_failed',
 					__( 'Failed to resume the RSS feed.', 'newspack-lite-site' ),
@@ -403,19 +403,17 @@ class RSS_Importer {
 				);
 			}
 		} elseif ( $is_active && $feed['interval'] !== $old_interval ) {
-			$schedules = wp_get_schedules();
-			$original  = wp_next_scheduled( self::CRON_HOOK, [ $feed_id ] );
-			$original  = $original ? $original : time();
-			$next_run  = $original;
+			$original = wp_next_scheduled( self::CRON_HOOK, [ $feed_id ] );
+			$original = $original ? $original : time();
+			$limit    = time() + max( MINUTE_IN_SECONDS, self::interval_seconds( $feed['interval'] ) );
 
-			if ( isset( $schedules[ $feed['interval'] ]['interval'] ) ) {
-				$next_run = min( $next_run, time() + (int) $schedules[ $feed['interval'] ]['interval'] );
-			}
+			// A next run that has already gone by is not a time worth keeping,
+			// so the new interval counts from now. A run still ahead is kept,
+			// capped at one new interval, so no import comes early or late.
+			$next_run = $original > time() ? min( $original, $limit ) : $limit;
 
-			wp_clear_scheduled_hook( self::CRON_HOOK, [ $feed_id ] );
-
-			if ( false === wp_schedule_event( $next_run, $feed['interval'], self::CRON_HOOK, [ $feed_id ] ) ) {
-				if ( false === wp_schedule_event( $original, $old_interval, self::CRON_HOOK, [ $feed_id ] ) ) {
+			if ( ! self::schedule_feed_import( $feed_id, $feed['interval'], $next_run ) ) {
+				if ( ! self::schedule_feed_import( $feed_id, $old_interval, $original ) ) {
 					$feeds[ $feed_id ]['status'] = 'paused';
 					self::save_feeds( $feeds );
 
@@ -502,10 +500,9 @@ class RSS_Importer {
 
 			case 'resume':
 				$feeds[ $feed_id ]['status'] = 'active';
-				wp_clear_scheduled_hook( self::CRON_HOOK, [ $feed_id ] );
-				$scheduled = wp_schedule_event( time(), $feeds[ $feed_id ]['interval'], self::CRON_HOOK, [ $feed_id ] );
+				$scheduled                   = self::schedule_feed_import( $feed_id, $feeds[ $feed_id ]['interval'] );
 
-				if ( false === $scheduled ) {
+				if ( ! $scheduled ) {
 					$feeds[ $feed_id ]['status'] = 'paused';
 					self::save_feeds( $feeds );
 					return new \WP_Error(
@@ -612,6 +609,41 @@ class RSS_Importer {
 	 */
 	public static function get_feed_id( $feed_url ) {
 		return md5( $feed_url );
+	}
+
+	/**
+	 * Get the length of one import interval in seconds.
+	 *
+	 * @param string $interval Interval key, as `get_interval_labels()` lists them.
+	 * @return int Seconds in the interval, or 0 when no schedule is registered for it.
+	 */
+	private static function interval_seconds( string $interval ): int {
+		$schedules = wp_get_schedules();
+
+		return (int) ( $schedules[ $interval ]['interval'] ?? 0 );
+	}
+
+	/**
+	 * Schedule a feed's recurring import, replacing any event it already has.
+	 *
+	 * The first run is one interval from now unless a time is given. Scheduling
+	 * it at the current moment instead leaves the next run already due the
+	 * second the feed is saved, which reads as a feed that has fallen behind
+	 * and gives the interval the publisher chose nothing to show for itself.
+	 *
+	 * @param string   $feed_id   The RSS feed ID.
+	 * @param string   $interval  Interval key.
+	 * @param int|null $timestamp When the first run happens, or null for one interval from now.
+	 * @return bool Whether the event is scheduled.
+	 */
+	private static function schedule_feed_import( string $feed_id, string $interval, ?int $timestamp = null ): bool {
+		wp_clear_scheduled_hook( self::CRON_HOOK, [ $feed_id ] );
+
+		$first_run = null === $timestamp
+			? time() + max( MINUTE_IN_SECONDS, self::interval_seconds( $interval ) )
+			: $timestamp;
+
+		return false !== wp_schedule_event( $first_run, $interval, self::CRON_HOOK, [ $feed_id ] );
 	}
 
 	/**

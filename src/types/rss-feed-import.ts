@@ -46,6 +46,8 @@ export interface FeedsListProps {
 	feeds: Feed[];
 	onEdit: ( feed: Feed ) => void;
 	onDelete: ( feedIds: string[] ) => Promise< boolean >;
+	onImport: ( feedId: string ) => Promise< boolean >;
+	isImporting: boolean;
 }
 
 /**

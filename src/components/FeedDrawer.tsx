@@ -125,20 +125,13 @@ export const FeedDrawer = ( { isOpen, feed, isSaving, error, onClose, onAdd, onU
 
 	const canSave = ! isSaving && ! isImporting && isKnownAuthor( draft.author_id ) && ( isEdit ? isDirty : '' !== draft.feed_url.trim() );
 
+	// The notice names Import Now rather than carrying a second button for it.
+	// The action sits in the footer, in the same place for every feed whether
+	// the last run failed or not, and two buttons under one name would be no
+	// clearer for being next to the error. Naming it closes the distance for a
+	// reader who meets the error first and the footer last.
 	const errorActions: NoticeAction[] = feed
 		? [
-				...( 'active' === feed.status
-					? [
-							{
-								label: __( 'Retry Now', 'newspack-lite-site' ),
-								className: isImporting ? 'is-busy' : undefined,
-								disabled: isImporting,
-								onClick: () => {
-									onImport( feed.id );
-								},
-							},
-						]
-					: [] ),
 				{
 					label: (
 						<>
@@ -165,7 +158,8 @@ export const FeedDrawer = ( { isOpen, feed, isSaving, error, onClose, onAdd, onU
 			<Drawer.Content>
 				{ feed?.last_result?.error && (
 					<Notice status="error" isDismissible={ false } politeness="polite" actions={ errorActions }>
-						{ feed.last_result.error }
+						{ feed.last_result.error } <br />
+						{ __( 'Use Import Now to try again.', 'newspack-lite-site' ) }
 					</Notice>
 				) }
 				{ error && (
@@ -183,6 +177,16 @@ export const FeedDrawer = ( { isOpen, feed, isSaving, error, onClose, onAdd, onU
 				</div>
 			</Drawer.Content>
 			<Drawer.Footer>
+				{ isEdit && feed && 'active' === feed.status && (
+					<Drawer.Action
+						variant="secondary"
+						isBusy={ isImporting }
+						disabled={ isSaving || isImporting }
+						onClick={ () => onImport( feed.id ) }
+					>
+						{ __( 'Import Now', 'newspack-lite-site' ) }
+					</Drawer.Action>
+				) }
 				<Drawer.Action variant="secondary" disabled={ isSaving } closes>
 					{ __( 'Cancel', 'newspack-lite-site' ) }
 				</Drawer.Action>

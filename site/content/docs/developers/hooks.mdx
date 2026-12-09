@@ -15,7 +15,7 @@ These two filters control what a Lite Site article keeps from the post.
 
 Runs the post's content through the same kind of pipeline as `the_content`, without the callbacks other plugins add to `the_content`. Use it to change the content before Lite Site strips it down to text.
 
-It runs first in the cleaning step, before comments, scripts, styles, and figures are removed. By default it runs these callbacks in this order: `do_blocks` (Lite Site's own copy, priority 9); `wptexturize`, `wpautop`, `shortcode_unautop`, `prepend_attachment`, `wp_filter_content_tags`, and `wp_replace_insecure_home_url` (priority 10); `capital_P_dangit` and `do_shortcode` (priority 11); and `convert_smilies` (priority 20).
+It runs first in the cleaning step, before comments, scripts, styles, and figures are removed. By default it runs these callbacks in this order: `do_blocks` (Lite Site's own copy) and then `stash_embed_urls` (both priority 9, in that order); `wptexturize`, `wpautop`, `shortcode_unautop`, `prepend_attachment`, `wp_filter_content_tags`, and `wp_replace_insecure_home_url` (priority 10); `capital_P_dangit` and `do_shortcode` (priority 11); `stash_embed_urls` again (priority 12), for a wrapper a shortcode built; `convert_smilies` (priority 20); and `link_stashed_embed_urls` (priority 21).
 
 | Argument | Type | Description |
 | --- | --- | --- |
@@ -29,6 +29,10 @@ add_filter( 'newspack_lite_site_post_content', function ( $content ) {
 
 Lite Site removes `wpautop` for content that has blocks, so don't rely on paragraph tags being added after your callback.
 
+An embed that the page could not resolve leaves its address as text in the block's wrapper. `stash_embed_urls` takes that address out and leaves a run of upper-case letters and digits in its place, and `link_stashed_embed_urls` puts it back as a link once everything else has run. That keeps the address away from callbacks that would otherwise rewrite it, in the destination or in the text the reader sees. A callback between priority 9 and priority 20 therefore sees that placeholder, not an address and not a link. Read the finished link at priority 21 or later.
+
+Reading the address before it is taken out works only for an embed whose wrapper is already in the saved post, so a callback at priority 8 or earlier misses a wrapper that a dynamic block renders at 9 or a shortcode builds at 11. Unhooking `link_stashed_embed_urls` is supported: the address is put back as plain text, the way a Lite Site showed it before either pass existed, so a placeholder never reaches a reader.
+
 ### `newspack_lite_site_allowed_html`
 
 Sets which elements and attributes a Lite Site article keeps. Everything else is stripped. Use it when a block's markup depends on a tag or a data attribute that the default list removes, for example a script of its own that reads `data-` attributes.
@@ -39,7 +43,7 @@ It runs just before `wp_kses()`, after scripts and styles are removed and figure
 | --- | --- | --- |
 | `$allowed_html` | `array` | Allowed elements and their attributes, in `wp_kses()` form. Return the changed array. |
 
-By default the list keeps `p` (with `class`), `h1` to `h6`, `ul`, `ol`, `li`, `blockquote`, `strong`, `em`, `b`, `i`, `br`, `a` (with `href` and `title`), `div` (with `class` and the image placeholder's `data-src`, `data-srcset`, `data-alt`, and `data-caption`), and `button` (with `class` and `type`).
+By default the list keeps `p` (with `class`), `h1` to `h6`, `ul`, `ol`, `li`, `blockquote`, `strong`, `em`, `b`, `i`, `br`, `a` (with `href` and `title`), `table`, `thead`, `tbody`, `tfoot`, `tr`, `th` (with `colspan`, `rowspan` and `scope`), `td` (with `colspan` and `rowspan`), `caption`, `figcaption`, `div` (with `class` and the image placeholder's `data-src`, `data-srcset`, `data-alt`, and `data-caption`), and `button` (with `class` and `type`).
 
 ```php
 add_filter( 'newspack_lite_site_allowed_html', function ( $allowed_html ) {
@@ -96,7 +100,7 @@ add_action( 'newspack_lite_site_liveblog_styles', function () {
 
 ## Footers
 
-These three actions run after the footer on each kind of page, so they are the place to add a notice, a link, or a tracking pixel. Whatever a callback prints is part of the page. Keep it small, since the point of Lite Site is a light page.
+These four actions run after the footer on each kind of page, so they are the place to add a notice, a link, or a tracking pixel. Whatever a callback prints is part of the page. Keep it small, since the point of Lite Site is a light page.
 
 ### `newspack_lite_site_single_after_footer`
 
@@ -124,6 +128,18 @@ Runs after the footer of the Lite Site homepage. It has no arguments.
 ```php
 add_action( 'newspack_lite_site_archive_after_footer', function () {
 	echo '<p>Send tips to tips@yourgroovydomain.com.</p>';
+} );
+```
+
+### `newspack_lite_site_not_found_after_footer`
+
+Runs after the footer of the page a reader gets when a lite address has nothing behind it, either a missing article or a page number past the end of the list. It has no arguments.
+
+The page answers 404 and is never stored, so a callback here runs on every request for an address with nothing behind it.
+
+```php
+add_action( 'newspack_lite_site_not_found_after_footer', function () {
+	echo '<p>Emergency updates are on the homepage.</p>';
 } );
 ```
 

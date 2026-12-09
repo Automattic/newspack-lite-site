@@ -9,38 +9,27 @@ namespace Newspack_Lite_Site;
 
 defined( 'ABSPATH' ) || exit;
 
-// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included from Lite_Site::handle_lite_site_templates(), so these variables are local to that method.
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Included from Lite_Site::include_archive_template(), so these variables are local to that method.
 
-$posts_per_page      = Lite_Site::get_posts_per_page();
 $categories          = Lite_Site::get_categories();
 $tags                = Lite_Site::get_tags();
 $excluded_categories = Lite_Site::get_excluded_categories();
 $excluded_tags       = Lite_Site::get_excluded_tags();
 $current_page        = max( 1, absint( get_query_var( 'lite_page', 1 ) ) );
 
-$query_args = [
-	'post_type'      => [ 'post', Post_Type::POST_TYPE ],
-	'post_status'    => 'publish',
-	'has_password'   => false,
-	'posts_per_page' => $posts_per_page,
-	'paged'          => $current_page,
-];
-if ( ! empty( $categories ) ) {
-	$query_args['category__in'] = $categories;
-}
-if ( ! empty( $tags ) ) {
-	$query_args['tag__in'] = $tags;
-}
-if ( ! empty( $excluded_categories ) ) {
-	$query_args['category__not_in'] = $excluded_categories;
-}
-if ( ! empty( $excluded_tags ) ) {
-	$query_args['tag__not_in'] = $excluded_tags;
+$archive_page = Lite_Site::get_archive_page( $current_page );
+$lite_posts   = $archive_page['posts'];
+$total_pages  = $archive_page['total_pages'];
+
+// A page number past the end has no posts to show. Serving it as an empty
+// page leaves a reader unable to tell a stale link from a broken site, so
+// answer the way the rest of the web does.
+if ( $current_page > $total_pages ) {
+	require __DIR__ . '/not-found.php';
+	return;
 }
 
-$query        = new \WP_Query( $query_args );
-$total_pages  = max( 1, (int) $query->max_num_pages );
-$current_page = min( $current_page, $total_pages );
+$has_posts = ! empty( $lite_posts );
 
 ?>
 <!DOCTYPE html>
@@ -64,9 +53,18 @@ $current_page = min( $current_page, $total_pages );
 	<main>
 		<h1><?php bloginfo( 'name' ); ?></h1>
 		<hr class="separator">
-		<ul class="post-list">
-			<?php require __DIR__ . '/post-list.php'; ?>
-		</ul>
+		<?php if ( $has_posts ) : ?>
+			<ul class="post-list">
+				<?php require __DIR__ . '/post-list.php'; ?>
+			</ul>
+		<?php else : ?>
+			<div class="content">
+				<p><?php esc_html_e( 'Nothing to show here yet.', 'newspack-lite-site' ); ?></p>
+				<?php if ( $categories || $tags || $excluded_categories || $excluded_tags ) : ?>
+					<p><?php esc_html_e( 'No published post matches the categories or tags this Lite Site is filtered to.', 'newspack-lite-site' ); ?></p>
+				<?php endif; ?>
+			</div>
+		<?php endif; ?>
 
 		<?php
 		$pagination = paginate_links(
@@ -91,7 +89,7 @@ $current_page = min( $current_page, $total_pages );
 		?>
 		<hr class="separator">
 		<footer class="site-footer">
-			<?php echo wp_kses_post( $footer_html ); ?>
+			<?php echo Lite_Site::sanitize_fragment( $footer_html ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sanitize_fragment() strips this plugin's control classes and runs wp_kses_post(). ?>
 		</footer>
 	<?php endif; ?>
 

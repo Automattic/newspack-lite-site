@@ -209,6 +209,8 @@ const RssScreen = () => {
 							onAdd={ openAdd }
 							onEdit={ feedsTab.openEdit }
 							onDelete={ feedsTab.deleteFeeds }
+							onImport={ feedsTab.importFeed }
+							isImporting={ feedsTab.isImporting }
 						/>
 					</div>
 				) }

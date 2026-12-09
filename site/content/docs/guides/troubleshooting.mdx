@@ -35,7 +35,9 @@ WP-Cron runs when someone visits the site. On a quiet site, imports can run late
 
 ### Check the frequency
 
-The shortest **Frequency** is every 5 minutes. A feed set to run weekly will show **Next Run** a week away. Change it under **Edit**.
+The shortest **Frequency** is every 5 minutes. A feed set to run weekly will show **Next Run** a week away. Change it under **Edit**. Choosing a new frequency moves **Next Run** to within one new frequency, so a feed that was set to weekly starts sooner.
+
+To import without waiting for **Next Run** at all, select **Import Now** on the feed's row.
 
 </Step>
 </Steps>
@@ -49,7 +51,7 @@ If imports still do not run, ask your host or a developer to check that schedule
 An **Error** status means the last import failed. Hover over it, or select **Edit**, to read the message. These are the common ones.
 
 - **A valid RSS feed URL is required.** The feed's site can no longer be found, or its address now leads to a private network. Open the feed address in a browser to check it. Use **Open Feed URL** in the drawer.
-- **Couldn't reach this RSS feed.** The source did not answer, blocked your site, or returned an error. If the address opens in a browser, wait for the next run or select **Retry Now**.
+- **Couldn't reach this RSS feed.** The source did not answer, blocked your site, or returned an error. If the address opens in a browser, wait for the next run or select **Import Now**.
 - **The author set for this feed can no longer publish posts.** Select **Edit** and choose another author.
 
 When there's no error, **Last Run** also shows the result of the import.
@@ -57,7 +59,7 @@ When there's no error, **Last Run** also shows the result of the import.
 - **The RSS feed contains no items**. The feed loaded but has nothing to import. This is not an error on your side; it clears when the source publishes.
 - **2 imported, 1 failed** or **Up to date, 1 failed**. Some items could not be saved. Any others came in or were already on the site. The next import tries the failed items again.
 
-Two messages appear after you select **Retry Now**.
+Two messages appear after you select **Import Now**.
 
 - **This RSS feed is already importing. Try again in a few minutes.** Wait a few minutes and try again.
 - **Resume the RSS feed to import it.** The feed's status is **Inactive**. Set **Status** to **Active**.
@@ -93,7 +95,7 @@ Compare the address with **Lite Site Path**. If you changed the path from `lite`
 
 ### Check whether the post is left out
 
-An article shows "Page not found." when it is not published, is password protected, or is left out by your **Categories**, **Tags**, **Excluded Categories** or **Excluded Tags**. Open another published article through the Lite Site. If that works and one article does not, the post is the cause. If you just published the post, wait five minutes and try again. If the homepage opens but no articles do, refresh the address list in the next step.
+An article shows "Page not found" when it is not published or is left out by your **Categories**, **Tags**, **Excluded Categories** or **Excluded Tags**. A password-protected article opens a notice instead, since its text is never shown on the Lite Site. Open another published article through the Lite Site. If that works and one article does not, the post is the cause. If you just published the post, wait five minutes and try again. If the homepage opens but no articles do, refresh the address list in the next step.
 
 </Step>
 <Step>

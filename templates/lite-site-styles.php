@@ -12,6 +12,12 @@ defined( 'ABSPATH' ) || exit;
 ?>
 <style>
 	body {
+		<?php if ( Lite_Site::get_background_color() ) : ?>
+		background: <?php echo esc_html( Lite_Site::get_background_color() ); ?>;
+		<?php endif; ?>
+		<?php if ( Lite_Site::get_text_color() ) : ?>
+		color: <?php echo esc_html( Lite_Site::get_text_color() ); ?>;
+		<?php endif; ?>
 		font-family: <?php echo Lite_Site::get_font_family(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Quoted and stripped of characters that end a declaration or the style element; esc_html() would turn the quotes into entities. ?>;
 		font-size: clamp( 1.125rem, 0.929rem + 0.402vw, 1.25rem );
 		line-height: 1.6;
@@ -24,6 +30,11 @@ defined( 'ABSPATH' ) || exit;
 		line-height: 1.25;
 		margin: 0 0 2rem;
 	}
+	<?php if ( Lite_Site::get_heading_font_family() ) : ?>
+	h1, h2, h3, h4, h5, h6 {
+		font-family: <?php echo Lite_Site::get_heading_font_family(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Quoted and stripped of characters that end a declaration or the style element; esc_html() would turn the quotes into entities. ?>;
+	}
+	<?php endif; ?>
 	ul.post-list {
 		list-style: none;
 		padding-left: 0;
@@ -52,26 +63,77 @@ defined( 'ABSPATH' ) || exit;
 	.content figure img {
 		display: block;
 		max-width: 100%;
+		height: auto;
 	}
 	.content figcaption {
 		font-size: 0.875rem;
 		margin-top: 0.5rem;
 	}
+	.lite-table-scroll {
+		margin: 0 0 1.5rem;
+		overflow-x: auto;
+	}
+	.content table,
+	.liveblog-entry-content table {
+		border-collapse: collapse;
+		margin: 0 0 1.5rem;
+		max-width: 100%;
+	}
+	.lite-table-scroll table {
+		margin: 0;
+		max-width: none;
+	}
+	.lite-table-scroll:focus-visible {
+		outline: 2px solid currentcolor;
+		outline-offset: 2px;
+	}
+	.content caption,
+	.liveblog-entry-content caption {
+		font-size: 0.875rem;
+		margin-bottom: 0.5rem;
+		text-align: left;
+	}
+	.liveblog-entry-content figcaption {
+		font-size: 0.875rem;
+		margin-top: 0.5rem;
+	}
+	.liveblog-entry-content figure img {
+		display: block;
+		max-width: 100%;
+		height: auto;
+	}
+	.content th,
+	.content td,
+	.liveblog-entry-content th,
+	.liveblog-entry-content td {
+		border: 1px solid currentcolor;
+		padding: 0.375rem 0.5rem;
+		text-align: left;
+		vertical-align: top;
+	}
+	.content th,
+	.liveblog-entry-content th {
+		font-weight: 700;
+	}
 	.lite-image-placeholder {
 		border: 1px solid currentcolor;
+		display: block;
 		margin: 0 0 1.5rem;
 		padding: 1rem;
 	}
 	.lite-image-label {
+		display: block;
 		margin: 0 0 0.5rem;
 	}
 	.lite-image-caption {
+		display: block;
 		font-size: 0.875rem;
 		margin: 0 0 1rem;
 	}
 	.lite-image-load-btn {
 		background: transparent;
 		border: 1px solid currentcolor;
+		color: inherit;
 		cursor: pointer;
 		font-family: inherit;
 		padding: 0.375rem 0.75rem;
