@@ -2254,9 +2254,15 @@ class Lite_Site {
 		$content = self::or_original( preg_replace( '/<script.*?>.*?<\/script>/is', '', $content ), $content );
 		$content = self::or_original( preg_replace( '/<style.*?>.*?<\/style>/is', '', $content ), $content );
 
+		// The passes that remove markup all run before strip_reserved_classes(),
+		// since taking a tag out can join up the text on either side of it.
+		$content = self::remove_unfinished_markup( $content );
+
 		$content = self::unwrap_atomic_elements( $content );
 
 		$content = self::resolve_noscript_fallbacks( $content );
+
+		$content = self::unwrap_truncating_elements( $content );
 
 		// Clear the classes this plugin's own script acts on. This runs after
 		// the passes above because each of them can rewrite text: a comment
@@ -2617,6 +2623,57 @@ class Lite_Site {
 		}
 
 		return is_string( $original ) ? $original : '';
+	}
+
+	/**
+	 * Take out markup that never finishes, and keep the copy after it.
+	 *
+	 * From WordPress 7.2, wp_kses() drops the rest of the article when it meets
+	 * a tag or comment with no end. Posts do not have to be broken to contain
+	 * one: wptexturize() curls the closing quote of any attribute with a `>` in
+	 * it, so a link titled "Snow > rain" arrives here without its closing quote.
+	 *
+	 * A quoted value with a `<` in it counts as unfinished, because the likelier
+	 * reading is a missing quote that has run into the next tag.
+	 *
+	 * @param string $html Post content.
+	 * @return string Content in which every tag ends.
+	 */
+	private static function remove_unfinished_markup( string $html ): string {
+		// Complete comments are already gone, so any opener left has no end.
+		$html = str_replace( '<!--', '', $html );
+
+		return self::or_original(
+			preg_replace_callback(
+				'/<\/?[a-z](?:[^<>=]++|=\s*+"[^"<]*+"|=\s*+\'[^\'<]*+\'|=(?!\s*+["\']))*+>(*SKIP)(*FAIL)|<\/?[a-z][^<>]*+>?/i',
+				static function ( array $matches ): string {
+					// With no attributes it is more likely a less-than sign
+					// that belongs to the copy.
+					return str_contains( $matches[0], '=' ) ? '' : '&lt;' . substr( $matches[0], 1 );
+				},
+				$html
+			),
+			$html
+		);
+	}
+
+	/**
+	 * Remove the wrapper tags of elements that can end the article early.
+	 *
+	 * From WordPress 7.2, wp_kses() drops everything after one of these when it
+	 * is left open or its contents do not balance. Only the tags go: their
+	 * contents are cleaned like any other markup.
+	 *
+	 * This follows resolve_noscript_fallbacks(), which needs the noscript tags.
+	 *
+	 * @param string $html Post content.
+	 * @return string Content with those wrappers removed.
+	 */
+	private static function unwrap_truncating_elements( string $html ): string {
+		return self::or_original(
+			preg_replace( '/<\/?(?:noscript|svg|math|template|plaintext)\b[^>]*>/i', '', $html ),
+			$html
+		);
 	}
 
 	/**

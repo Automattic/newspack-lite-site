@@ -648,6 +648,70 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 	}
 
 	/**
+	 * Markup that is broken, or that wptexturize() breaks, costs the reader that
+	 * tag and not the rest of the article. The second check matches how
+	 * templates/single.php prints the content.
+	 *
+	 * @dataProvider data_unreadable_markup
+	 *
+	 * @param string $markup Markup placed before the paragraph that has to survive.
+	 */
+	public function test_clean_content_keeps_copy_after_unreadable_markup( $markup ) {
+		$content = Lite_Site::clean_content( $markup . '<p>The road reopened.</p>' );
+
+		$this->assertStringContainsString( 'The road reopened.', $content, 'Later copy survives.' );
+		$this->assertStringContainsString( 'The road reopened.', wp_kses_post( $content ), 'Later copy reaches the page.' );
+	}
+
+	/**
+	 * Data provider for test_clean_content_keeps_copy_after_unreadable_markup().
+	 *
+	 * @return array[]
+	 */
+	public function data_unreadable_markup() {
+		return [
+			'link with ">" in its title'     => [ '<p>Lead <a href="https://some-other-domain.test/" title="Snow > rain">link</a>.</p>' ],
+			'container with ">" in its data' => [ '<div data-note="Snow > rain">Lead.</div>' ],
+			'link missing a closing quote'   => [ '<p>Lead <a href="https://some-other-domain.test/>link</a>.</p>' ],
+			'unclosed noscript'              => [ '<p>Lead.</p><noscript>' ],
+			'unclosed comment'               => [ '<p>Lead.</p><!-- A note' ],
+			'unbalanced svg'                 => [ '<p>Lead.</p><svg><g></svg>' ],
+			'unclosed template'              => [ '<p>Lead.</p><template>' ],
+		];
+	}
+
+	/**
+	 * Cleaning up broken markup leaves markup that only looks unusual alone.
+	 *
+	 * @dataProvider data_readable_markup
+	 *
+	 * @param string $markup   Markup to clean.
+	 * @param string $expected Text or markup that has to survive.
+	 */
+	public function test_clean_content_leaves_readable_markup_alone( $markup, $expected ) {
+		// Only the cleaning is under test, not what wptexturize() does first.
+		remove_filter( 'newspack_lite_site_post_content', 'wptexturize' );
+		$content = Lite_Site::clean_content( $markup );
+
+		$this->assertStringContainsString( $expected, $content );
+	}
+
+	/**
+	 * Data provider for test_clean_content_leaves_readable_markup_alone().
+	 *
+	 * @return array[]
+	 */
+	public function data_readable_markup() {
+		return [
+			'apostrophe in an attribute' => [ '<p><a href="https://some-other-domain.test/plan" title="Mayor\'s plan">The plan</a></p>', 'https://some-other-domain.test/plan' ],
+			'single-quoted attribute'    => [ "<p><a href='https://some-other-domain.test/plan' title='The \"big\" plan'>The plan</a></p>", 'https://some-other-domain.test/plan' ],
+			'unquoted attribute'         => [ '<p><a href=https://some-other-domain.test/plan>The plan</a></p>', 'https://some-other-domain.test/plan' ],
+			'less-than sign in copy'     => [ '<p>Turnout was <half of what it was in May.</p><p>Later.</p>', 'half of what it was in May.' ],
+			'nested inline markup'       => [ '<p><strong><em>Bold</em></strong> words</p>', '<strong><em>Bold</em></strong> words' ],
+		];
+	}
+
+	/**
 	 * The classic editor links an image to the full-size original by default,
 	 * so the placeholder lands inside an <a>, and the anchor has to survive
 	 * for the image to be a link again once it loads.
