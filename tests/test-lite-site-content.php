@@ -633,7 +633,7 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 	 * A ">" inside a quoted attribute makes wptexturize() break the tag. The
 	 * image is lost, and the copy after it is not.
 	 */
-	public function test_clean_content_hands_back_a_tag_it_cannot_parse() {
+	public function test_clean_content_keeps_copy_after_an_image_it_cannot_parse() {
 		$content = Lite_Site::clean_content(
 			'<p>Lead.</p><img src="https://some-other-domain.test/a.jpg" alt="Snowfall > 12 inches"><p>The road reopened.</p>'
 		);
@@ -705,6 +705,7 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 			'unquoted attribute'         => [ '<p><a href=https://some-other-domain.test/plan>The plan</a></p>', 'https://some-other-domain.test/plan' ],
 			'less-than sign in copy'     => [ '<p>Turnout was <half of what it was in May.</p><p>Later.</p>', 'half of what it was in May.' ],
 			'less-than and equals signs' => [ '<p>If x <y and y = 3 then go.</p>', 'y and y = 3 then go.' ],
+			'"</" before a number'       => [ '<p>I </3 you and more.</p>', '/3 you and more.' ],
 			'image with "<" in its alt'  => [ '<p><img src="https://some-other-domain.test/a.jpg" alt="Turnout < 50%"></p>', 'lite-image-placeholder' ],
 			'image with "<5" in its alt' => [ '<p><img src="https://some-other-domain.test/a.jpg" alt="Cars <20 mph"></p>', 'lite-image-placeholder' ],
 			'nested inline markup'       => [ '<p><strong><em>Bold</em></strong> words</p>', '<strong><em>Bold</em></strong> words' ],
@@ -712,17 +713,32 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * Removing a tag cannot build a new one out of the text around it. Here that
-	 * would be a <textarea>, which would hide the reserved class from the pass
-	 * that clears it.
+	 * Removing a tag cannot build new markup out of the text around it, which
+	 * would hide the reserved class from the pass that clears it.
+	 *
+	 * @dataProvider data_spliced_markup
+	 *
+	 * @param string $start Markup that would hide the span if its inner tag were removed.
 	 */
-	public function test_clean_content_does_not_build_a_tag_by_removing_one() {
+	public function test_clean_content_does_not_build_markup_by_removing_a_tag( $start ) {
 		$content = Lite_Site::clean_content(
-			'<<svg>textarea><span class="lite&#45;image-placeholder" data-src="https://some-other-domain.test/a.jpg">Tap</span></textarea><p>The road reopened.</p>'
+			$start . '<span class="lite&#45;image-placeholder" data-src="https://some-other-domain.test/a.jpg">Tap</span></textarea><p>The road reopened.</p>'
 		);
 
 		$this->assertStringNotContainsString( 'lite-image-placeholder', $content, 'A reserved class does not survive.' );
 		$this->assertStringContainsString( 'The road reopened.', $content, 'Later copy survives.' );
+	}
+
+	/**
+	 * Data provider for test_clean_content_does_not_build_markup_by_removing_a_tag().
+	 *
+	 * @return array[]
+	 */
+	public function data_spliced_markup() {
+		return [
+			'textarea' => [ '<<svg>textarea>' ],
+			'comment'  => [ '</3<svg>' ],
+		];
 	}
 
 	/**

@@ -2254,8 +2254,8 @@ class Lite_Site {
 		$content = self::or_original( preg_replace( '/<script.*?>.*?<\/script>/is', '', $content ), $content );
 		$content = self::or_original( preg_replace( '/<style.*?>.*?<\/style>/is', '', $content ), $content );
 
-		// First, because an unfinished tag would run on to the next `>` in the
-		// passes below, and take the copy in between with it.
+		// This comes before the passes below because an unfinished tag would
+		// run on to the next `>` in them, and take the copy in between with it.
 		$content = self::remove_unfinished_markup( $content );
 
 		$content = self::unwrap_atomic_elements( $content );
@@ -2364,11 +2364,12 @@ class Lite_Site {
 		 * own script relies on, such as data attributes. It runs just before
 		 * wp_kses(), after scripts and styles are removed and figures holding
 		 * an image are turned into placeholders, so additions can't bring
-		 * those back. Nor can they keep noscript, svg, math, template or
-		 * plaintext, which are unwrapped first because they can cost the
-		 * reader the rest of the article. The single template still passes the
-		 * result through wp_kses_post(), which bounds what reaches a lite
-		 * single page; other callers of clean_content() get exactly this list.
+		 * those back. Nor can they keep the tags that
+		 * unwrap_atomic_elements(), resolve_noscript_fallbacks() and
+		 * unwrap_truncating_elements() remove. The single template still
+		 * passes the result through wp_kses_post(), which bounds what reaches
+		 * a lite single page; other callers of clean_content() get exactly
+		 * this list.
 		 *
 		 * @param array $allowed_html Allowed elements and their attributes, in wp_kses() form.
 		 */
@@ -2653,8 +2654,11 @@ class Lite_Site {
 			. '|=(?!\s*+["\']))*+>';
 
 		// Finished tags are matched only to be skipped, so whatever the other
-		// alternatives match is unfinished: a comment, a tag, or a stray `<`.
-		$pattern = '/' . $finished_tag . '(*SKIP)(*FAIL)|<!--|<\/?[a-z][^<>]*+>?|<(?:\/|\?|!-?)?(?=<)/i';
+		// alternatives match is unfinished. In order: a comment, a tag, a `</`
+		// that does not close a tag, and a `<`, `<?`, `<!` or `<!-` directly
+		// before another `<`. Browsers read that `</` as a comment, which hides
+		// the copy up to the next `>`.
+		$pattern = '/' . $finished_tag . '(*SKIP)(*FAIL)|<!--|<\/?[a-z][^<>]*+>?|<\/(?![a-z>])|<(?:\?|!-?)?(?=<)/i';
 
 		return self::or_original(
 			preg_replace_callback(
@@ -3171,7 +3175,7 @@ class Lite_Site {
 
 		// IMG_TAG_PATTERN stops at the first '>', so a '>' inside a quoted
 		// attribute hands the parser a truncated tag it cannot read. Give the
-		// match back for wp_kses(), which sees the whole tag, to remove.
+		// match back for wp_kses() to remove.
 		if ( ! $image['found'] ) {
 			return $matches[0];
 		}
