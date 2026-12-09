@@ -367,7 +367,10 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 	public function test_clean_content_keeps_alt_text_containing_an_apostrophe() {
 		$content = Lite_Site::clean_content( '<img src="https://some-other-domain.test/a.jpg" alt="Mayor\'s address to the council">' );
 
-		$this->assertStringContainsString( 'Mayor&#039;s address to the council', $content, 'The alt text is not truncated at the apostrophe.' );
+		// WordPress versions differ in how they encode the apostrophe.
+		$decoded = html_entity_decode( $content, ENT_QUOTES | ENT_HTML5 );
+
+		$this->assertStringContainsString( 'data-alt="Mayor\'s address to the council"', $decoded, 'The alt text is not truncated at the apostrophe.' );
 	}
 
 	/**
@@ -1525,17 +1528,17 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 			'Both photographs are offered.'
 		);
 		$this->assertMatchesRegularExpression(
-			'/data-src="https:\/\/some-other-domain\.test\/one\.jpg"[^>]*data-alt="First photo"[^>]*>/',
+			'/<span(?=[^>]*data-src="https:\/\/some-other-domain\.test\/one\.jpg")[^>]*data-alt="First photo"/',
 			$content,
 			'The image from the unclosed figure keeps its description.'
 		);
 		$this->assertDoesNotMatchRegularExpression(
-			'/data-src="https:\/\/some-other-domain\.test\/one\.jpg"[^>]*data-caption=/',
+			'/<span(?=[^>]*data-src="https:\/\/some-other-domain\.test\/one\.jpg")[^>]*data-caption=/',
 			$content,
 			'And it is not given the other figure\'s caption.'
 		);
 		$this->assertMatchesRegularExpression(
-			'/data-src="https:\/\/some-other-domain\.test\/two\.jpg"[^>]*data-caption="The second caption"/',
+			'/<span(?=[^>]*data-src="https:\/\/some-other-domain\.test\/two\.jpg")[^>]*data-caption="The second caption"/',
 			$content,
 			'The caption stays with the image from its own figure.'
 		);
@@ -1561,12 +1564,12 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 			'Each image in the gallery gets its own placeholder.'
 		);
 		$this->assertMatchesRegularExpression(
-			'/g1\.jpg"[^>]*data-caption="First caption"/',
+			'/<span(?=[^>]*g1\.jpg")[^>]*data-caption="First caption"/',
 			$content,
 			'The first image keeps the first caption.'
 		);
 		$this->assertMatchesRegularExpression(
-			'/g2\.jpg"[^>]*data-caption="Second caption"/',
+			'/<span(?=[^>]*g2\.jpg")[^>]*data-caption="Second caption"/',
 			$content,
 			'And the second keeps the second.'
 		);
