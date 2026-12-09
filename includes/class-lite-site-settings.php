@@ -25,11 +25,6 @@ class Lite_Site_Settings {
 	const WAS_ENABLED_OPTION_NAME = 'newspack_lite_site_was_enabled';
 
 	/**
-	 * The option that holds the generation the lite page cache keys are built from.
-	 */
-	const PAGE_CACHE_GENERATION_OPTION_NAME = 'newspack_lite_site_page_cache_generation';
-
-	/**
 	 * Slug of the RSS admin page, which holds the Entries and Feeds tabs.
 	 */
 	const RSS_PAGE_SLUG = 'newspack-lite-site-rss';
@@ -84,6 +79,7 @@ class Lite_Site_Settings {
 		add_action( 'current_screen', [ __CLASS__, 'maybe_redirect_legacy_entries_list' ] );
 		add_filter( 'submenu_file', [ __CLASS__, 'filter_entries_submenu_file' ] );
 		add_filter( 'rest_endpoints', [ __CLASS__, 'add_settings_validation' ] );
+		add_filter( 'option_' . self::OPTION_NAME, [ __CLASS__, 'upgrade_stored_settings' ] );
 		add_action( 'updated_option', [ __CLASS__, 'handle_updated_option' ], 10, 3 );
 		add_action( 'added_option', [ __CLASS__, 'handle_added_option' ], 10, 2 );
 	}
@@ -111,12 +107,11 @@ class Lite_Site_Settings {
 					'excluded_categories'    => [],
 					'excluded_tags'          => [],
 					'footer_html'            => '',
-					'custom_css'             => '',
 					'external_links_new_tab' => true,
 					'ga4_measurement_id'     => '',
 					'primary_color'          => '',
-					'font_import_url'        => '',
 					'font_body'              => '',
+					'font_google'            => false,
 					'font_heading'           => '',
 				],
 				'sanitize_callback' => [ __CLASS__, 'sanitize_settings' ],
@@ -167,10 +162,6 @@ class Lite_Site_Settings {
 								'type'    => 'string',
 								'default' => '',
 							],
-							'custom_css'             => [
-								'type'    => 'string',
-								'default' => '',
-							],
 							'external_links_new_tab' => [
 								'type'    => 'boolean',
 								'default' => true,
@@ -183,13 +174,13 @@ class Lite_Site_Settings {
 								'type'    => 'string',
 								'default' => '',
 							],
-							'font_import_url'        => [
-								'type'    => 'string',
-								'default' => '',
-							],
 							'font_body'              => [
 								'type'    => 'string',
 								'default' => '',
+							],
+							'font_google'            => [
+								'type'    => 'boolean',
+								'default' => false,
 							],
 							'font_heading'           => [
 								'type'    => 'string',
@@ -200,6 +191,32 @@ class Lite_Site_Settings {
 				],
 			]
 		);
+	}
+
+	/**
+	 * Bring settings saved before the Font Embed Code or URL field was removed
+	 * up to date as they are read.
+	 *
+	 * The settings route reads the whole option as null when it holds a key
+	 * the schema doesn't list, which would leave the settings screens empty.
+	 * A saved Google Fonts address turns on Load from Google Fonts, so the
+	 * Body Font keeps loading; an address from any other provider is dropped,
+	 * since Lite Site no longer loads stylesheets from other sites.
+	 *
+	 * @param mixed $settings The stored option.
+	 * @return mixed The option without the old key, or the value unchanged when it is not an array.
+	 */
+	public static function upgrade_stored_settings( $settings ) {
+		if ( ! is_array( $settings ) || ! array_key_exists( 'font_import_url', $settings ) ) {
+			return $settings;
+		}
+
+		if ( ! isset( $settings['font_google'] ) ) {
+			$settings['font_google'] = 'fonts.googleapis.com' === wp_parse_url( (string) $settings['font_import_url'], PHP_URL_HOST );
+		}
+		unset( $settings['font_import_url'] );
+
+		return $settings;
 	}
 
 	/**
@@ -334,31 +351,37 @@ class Lite_Site_Settings {
 				'homeUrl'      => home_url( '/' ),
 				'categories'   => array_values(
 					array_map(
-						fn( $cat ) => [
-							'id'    => $cat->term_id,
-							'name'  => $cat->name,
-							'depth' => $cat->depth,
-						],
+						static function ( $cat ) {
+							return [
+								'id'    => $cat->term_id,
+								'name'  => $cat->name,
+								'depth' => $cat->depth,
+							];
+						},
 						$ordered_categories
 					)
 				),
 				'cronDisabled' => defined( 'DISABLE_WP_CRON' ) && DISABLE_WP_CRON,
 				'intervals'    => array_values(
 					array_map(
-						fn( $value, $label ) => [
-							'value' => $value,
-							'label' => $label,
-						],
+						static function ( $value, $label ) {
+							return [
+								'value' => $value,
+								'label' => $label,
+							];
+						},
 						array_keys( $interval_labels ),
 						$interval_labels
 					)
 				),
 				'authors'      => array_values(
 					array_map(
-						fn( $u ) => [
-							'value' => (string) $u->ID,
-							'label' => $u->display_name,
-						],
+						static function ( $u ) {
+							return [
+								'value' => (string) $u->ID,
+								'label' => $u->display_name,
+							];
+						},
 						get_users(
 							[
 								'capability' => 'publish_posts',
@@ -714,7 +737,9 @@ class Lite_Site_Settings {
 		return array_values(
 			array_filter(
 				array_map( 'intval', $trashed ),
-				fn( $id ) => current_user_can( 'edit_post', $id )
+				static function ( $id ) {
+					return current_user_can( 'edit_post', $id );
+				}
 			)
 		);
 	}
@@ -751,10 +776,12 @@ class Lite_Site_Settings {
 		return [
 			'feeds'       => $feeds,
 			'tags'        => array_map(
-				fn( $tag ) => [
-					'value' => (string) $tag->term_id,
-					'label' => $tag->name,
-				],
+				static function ( $tag ) {
+					return [
+						'value' => (string) $tag->term_id,
+						'label' => $tag->name,
+					];
+				},
 				$tags
 			),
 			'editUrl'     => admin_url( 'post.php' ),
@@ -832,7 +859,7 @@ class Lite_Site_Settings {
 
 	/**
 	 * Schedule a rewrite rule flush when the lite site is enabled/disabled or the URL base (Lite Site Suffix) changes,
-	 * record that Lite Site has been turned on, and drop the cached lite pages.
+	 * and record that Lite Site has been turned on.
 	 *
 	 * @param string $option    Option name.
 	 * @param mixed  $old_value Previous option value.
@@ -847,23 +874,17 @@ class Lite_Site_Settings {
 			Lite_Site::remember_enabled();
 		}
 
-		// Any setting can change what a lite page renders, and this fires only
-		// when the stored settings differ, so every save that changes them
-		// drops the pages cached under the settings it replaced.
-		Lite_Site::rotate_page_cache_generation();
-
 		$url_base_changed = ( $old_value['url_base'] ?? '' ) !== ( $new_value['url_base'] ?? '' );
 		$enabled_changed  = ! empty( $old_value['enabled'] ) !== ! empty( $new_value['enabled'] );
 
 		if ( $url_base_changed || $enabled_changed ) {
-			set_transient( 'nls_flush_rewrite_rules', true );
+			set_transient( 'newspack_lite_site_flush_rewrite_rules', true );
 		}
 	}
 
 	/**
 	 * Schedule a rewrite rule flush when the option is created for the first time,
-	 * record that Lite Site has been turned on if it is created on, and drop
-	 * the cached lite pages.
+	 * and record that Lite Site has been turned on if it is created on.
 	 *
 	 * Covers the first-save case where update_option() falls back to add_option()
 	 * and updated_option does not fire.
@@ -878,8 +899,7 @@ class Lite_Site_Settings {
 		if ( ! empty( $value['enabled'] ) ) {
 			Lite_Site::remember_enabled();
 		}
-		Lite_Site::rotate_page_cache_generation();
-		set_transient( 'nls_flush_rewrite_rules', true );
+		set_transient( 'newspack_lite_site_flush_rewrite_rules', true );
 	}
 
 	/**
@@ -904,33 +924,12 @@ class Lite_Site_Settings {
 			'excluded_categories'    => ! empty( $settings['excluded_categories'] ) ? array_map( 'intval', $settings['excluded_categories'] ) : [],
 			'excluded_tags'          => ! empty( $settings['excluded_tags'] ) ? array_map( 'intval', $settings['excluded_tags'] ) : [],
 			'footer_html'            => wp_kses_post( trim( $settings['footer_html'] ?? '' ) ),
-			'custom_css'             => $settings['custom_css'] ?? '',
 			'external_links_new_tab' => isset( $settings['external_links_new_tab'] ) ? (bool) $settings['external_links_new_tab'] : true,
 			'ga4_measurement_id'     => sanitize_text_field( $settings['ga4_measurement_id'] ?? '' ),
 			'primary_color'          => ! empty( $settings['primary_color'] ) ? ( sanitize_hex_color( $settings['primary_color'] ) ?? '' ) : '',
-			'font_import_url'        => self::sanitize_font_import_url( $settings['font_import_url'] ?? '' ),
 			'font_body'              => sanitize_text_field( $settings['font_body'] ?? '' ),
+			'font_google'            => ! empty( $settings['font_google'] ),
 			'font_heading'           => sanitize_text_field( $settings['font_heading'] ?? '' ),
 		];
-	}
-
-	/**
-	 * Sanitize a font import URL or <link> tag — always stores just the URL.
-	 *
-	 * @param string $value Raw input (URL or full <link> tag).
-	 * @return string Sanitized URL, or empty string if invalid.
-	 */
-	private static function sanitize_font_import_url( $value ) {
-		$value = trim( $value );
-		if ( empty( $value ) ) {
-			return '';
-		}
-
-		if ( str_contains( $value, '<link' ) ) {
-			preg_match( '/href=["\']([^"\']+)["\']/', $value, $matches );
-			$value = $matches[1] ?? '';
-		}
-
-		return esc_url_raw( $value );
 	}
 }

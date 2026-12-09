@@ -5,6 +5,7 @@
  * @package newspack-lite-site
  */
 
+use Newspack_Lite_Site\Initializer;
 use Newspack_Lite_Site\RSS_Importer;
 
 /**
@@ -218,5 +219,63 @@ class Test_RSS_Scheduling extends Lite_Site_TestCase {
 		$this->add_feed( [ 'status' => 'paused' ] );
 
 		$this->assertFalse( wp_get_scheduled_event( RSS_Importer::CRON_HOOK, [ $feed_id ] ), 'A paused feed should have no cron event.' );
+	}
+
+	/**
+	 * An active feed whose event was dropped, as WP-Cron does when it runs
+	 * while the plugin's own intervals aren't registered, is scheduled again,
+	 * one interval from now.
+	 */
+	public function test_active_feed_that_lost_its_event_is_scheduled_again() {
+		$feed_id = RSS_Importer::get_feed_id( self::PUBLIC_FEED );
+		$this->seed_feeds( [ $feed_id => $this->make_feed( 'active', 'every_5_minutes' ) ] );
+		$this->assertFalse( wp_next_scheduled( RSS_Importer::CRON_HOOK, [ $feed_id ] ), 'The feed starts with no event.' );
+
+		$before = time();
+		RSS_Importer::restore_missing_imports();
+
+		$event = wp_get_scheduled_event( RSS_Importer::CRON_HOOK, [ $feed_id ] );
+		$this->assertNotFalse( $event, 'The feed is scheduled again.' );
+		$this->assertSame( 'every_5_minutes', $event->schedule, 'The event uses the feed\'s interval.' );
+		$this->assertGreaterThanOrEqual( $before + $this->interval_seconds( 'every_5_minutes' ), $event->timestamp, 'The next run is one interval from now.' );
+	}
+
+	/**
+	 * A feed that still has its event keeps it, so the next run doesn't move.
+	 */
+	public function test_scheduled_feed_keeps_its_next_run() {
+		$feed_id  = RSS_Importer::get_feed_id( self::PUBLIC_FEED );
+		$next_run = time() + 120;
+		$this->seed_feeds( [ $feed_id => $this->make_feed( 'active', 'hourly' ) ] );
+		wp_schedule_event( $next_run, 'hourly', RSS_Importer::CRON_HOOK, [ $feed_id ] );
+
+		RSS_Importer::restore_missing_imports();
+
+		$this->assertSame( $next_run, wp_next_scheduled( RSS_Importer::CRON_HOOK, [ $feed_id ] ), 'The next run is unchanged.' );
+	}
+
+	/**
+	 * A paused feed is not scheduled again.
+	 */
+	public function test_paused_feed_is_not_scheduled_again() {
+		$feed_id = RSS_Importer::get_feed_id( self::PUBLIC_FEED );
+		$this->seed_feeds( [ $feed_id => $this->make_feed( 'paused', 'hourly' ) ] );
+
+		RSS_Importer::restore_missing_imports();
+
+		$this->assertFalse( wp_next_scheduled( RSS_Importer::CRON_HOOK, [ $feed_id ] ), 'A paused feed stays unscheduled.' );
+	}
+
+	/**
+	 * Reactivating the plugin schedules a feed whose event was dropped while
+	 * it was inactive.
+	 */
+	public function test_activation_schedules_a_feed_that_lost_its_event() {
+		$feed_id = RSS_Importer::get_feed_id( self::PUBLIC_FEED );
+		$this->seed_feeds( [ $feed_id => $this->make_feed( 'active', 'every_5_minutes' ) ] );
+
+		Initializer::activation_hook();
+
+		$this->assertNotFalse( wp_next_scheduled( RSS_Importer::CRON_HOOK, [ $feed_id ] ), 'The feed is scheduled again.' );
 	}
 }

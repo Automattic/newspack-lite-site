@@ -1012,9 +1012,9 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 		$vars = Lite_Site::register_query_vars( [ 'existing_var' ] );
 
 		$this->assertContains( 'existing_var', $vars, 'Existing query vars should be preserved.' );
-		$this->assertContains( 'is_lite', $vars, 'The lite site flag should be registered.' );
-		$this->assertContains( 'lite_path', $vars, 'The lite path should be registered.' );
-		$this->assertContains( 'lite_page', $vars, 'The lite page number should be registered.' );
+		$this->assertContains( 'newspack_lite_site_view', $vars, 'The lite site flag should be registered.' );
+		$this->assertContains( 'newspack_lite_site_path', $vars, 'The lite path should be registered.' );
+		$this->assertContains( 'newspack_lite_site_page', $vars, 'The lite page number should be registered.' );
 	}
 
 	/**
@@ -1750,10 +1750,12 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 	 * and a data attribute on a div and a button, so on its own it leaves a
 	 * forged placeholder whole for the page's own script to act on.
 	 */
-	public function test_sanitize_fragment_clears_a_forged_placeholder() {
-		$fragment = Lite_Site::sanitize_fragment(
-			'By Someone <div class="lite-image-placeholder" data-src="https://tracker.some-other-domain.test/p.gif">'
-			. '<button class="lite-image-load-btn" type="button">Load image</button></div>'
+	public function test_strip_reserved_classes_clears_a_forged_placeholder() {
+		$fragment = wp_kses_post(
+			Lite_Site::strip_reserved_classes(
+				'By Someone <div class="lite-image-placeholder" data-src="https://tracker.some-other-domain.test/p.gif">'
+				. '<button class="lite-image-load-btn" type="button">Load image</button></div>'
+			)
 		);
 
 		$this->assertStringNotContainsString( 'lite-image-placeholder', $fragment, 'The placeholder class does not reach the page.' );

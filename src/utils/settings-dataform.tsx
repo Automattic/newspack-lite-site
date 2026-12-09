@@ -97,25 +97,6 @@ const ColorPickerFieldEdit = ( { data, onChange }: DataFormControlProps< SiteSet
 );
 
 /**
- * Custom Edit component for the Font Import URL field with placeholder and caution help text.
- */
-const FontImportUrlFieldEdit = ( { data, field, onChange }: DataFormControlProps< SiteSettings > ) => (
-	<TextControl
-		label={ field.label }
-		value={ data.font_import_url ?? '' }
-		placeholder="https://fonts.googleapis.com/css2?family=Open+Sans&display=swap"
-		onChange={ ( val: string ) => onChange( { font_import_url: val } ) }
-		help={ __(
-			'Paste the embed code or stylesheet URL from a font provider such as Google Fonts. Each extra font or weight makes pages slower to load, so add only what you need.',
-			'newspack-lite-site'
-		) }
-		withMargin={ false }
-		__nextHasNoMarginBottom
-		__next40pxDefaultSize
-	/>
-);
-
-/**
  * Custom Edit component for the Footer HTML field with code-style textarea.
  */
 const FooterHtmlFieldEdit = ( { data, field, onChange }: DataFormControlProps< SiteSettings > ) => (
@@ -125,21 +106,6 @@ const FooterHtmlFieldEdit = ( { data, field, onChange }: DataFormControlProps< S
 		onChange={ val => onChange( { footer_html: val } ) }
 		help={ field.description }
 		rows={ 5 }
-		className="newspack-lite-code-textarea"
-		__nextHasNoMarginBottom
-	/>
-);
-
-/**
- * Custom Edit component for the Custom CSS field with code-style textarea.
- */
-const CustomCssFieldEdit = ( { data, field, onChange }: DataFormControlProps< SiteSettings > ) => (
-	<TextareaControl
-		label={ field.label }
-		help={ field.description }
-		value={ data.custom_css ?? '' }
-		onChange={ val => onChange( { custom_css: val } ) }
-		rows={ 10 }
 		className="newspack-lite-code-textarea"
 		__nextHasNoMarginBottom
 	/>
@@ -247,11 +213,6 @@ export const APPEARANCE_FIELDS: Field< SiteSettings >[] = [
 		label: __( 'Primary Color', 'newspack-lite-site' ),
 		Edit: ColorPickerFieldEdit,
 	},
-	{
-		id: 'font_import_url',
-		label: __( 'Font Embed Code or URL', 'newspack-lite-site' ),
-		Edit: FontImportUrlFieldEdit,
-	},
 	...( window.newspackLiteSite?.isBlockTheme
 		? [
 				themeFontField(
@@ -277,15 +238,18 @@ export const APPEARANCE_FIELDS: Field< SiteSettings >[] = [
 					label: __( 'Body Font', 'newspack-lite-site' ),
 					type: 'text' as const,
 					description: __(
-						"Enter the font name exactly as the provider lists it, for example Open Sans. Leave empty to use each reader's system font.",
+						"Enter the font name exactly as Google Fonts lists it, for example Open Sans. Leave empty to use each reader's system font.",
+						'newspack-lite-site'
+					),
+				},
+				{
+					id: 'font_google',
+					label: __( 'Load from Google Fonts', 'newspack-lite-site' ),
+					type: 'boolean' as const,
+					description: __(
+						'Loads the Body Font from Google Fonts, so every reader sees it. Each page then makes one more request, to Google.',
 						'newspack-lite-site'
 					),
 				},
 			] ),
-	{
-		id: 'custom_css',
-		label: __( 'Custom CSS', 'newspack-lite-site' ),
-		Edit: CustomCssFieldEdit,
-		description: __( 'Added after the built-in styles, so your rules can override them. Every rule adds to page weight.', 'newspack-lite-site' ),
-	},
 ];

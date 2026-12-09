@@ -39,7 +39,7 @@ class Test_Lite_Site_Off_State extends Lite_Site_TestCase {
 		self::flush_rules();
 
 		$this->assertArrayNotHasKey( '^lite/?$', $GLOBALS['wp_rewrite']->wp_rewrite_rules(), 'No rewrite rule is registered for the Lite Site address.' );
-		$this->assertNotContains( 'is_lite', Lite_Site::register_query_vars( [] ), 'No Lite Site query var is registered.' );
+		$this->assertNotContains( 'newspack_lite_site_view', Lite_Site::register_query_vars( [] ), 'No Lite Site query var is registered.' );
 
 		$this->go_to( '/lite/' );
 
@@ -96,7 +96,7 @@ class Test_Lite_Site_Off_State extends Lite_Site_TestCase {
 		if ( null !== $saved_rules ) {
 			update_option( 'rewrite_rules', $saved_rules );
 		}
-		delete_transient( 'nls_flush_rewrite_rules' );
+		delete_transient( 'newspack_lite_site_flush_rewrite_rules' );
 		$flushes = did_action( 'generate_rewrite_rules' );
 
 		Lite_Site::register_rewrite_rules();
@@ -117,6 +117,38 @@ class Test_Lite_Site_Off_State extends Lite_Site_TestCase {
 	}
 
 	/**
+	 * Rules saved by a version that routed with the `is_lite` query var are
+	 * replaced once on a site with Lite Site on, so its addresses keep
+	 * working after an update.
+	 */
+	public function test_enabled_flushes_rules_saved_with_old_query_var() {
+		self::set_settings( [ 'enabled' => true ] );
+		update_option( 'rewrite_rules', [ '^lite/?$' => 'index.php?is_lite=archive' ] );
+		delete_transient( 'newspack_lite_site_flush_rewrite_rules' );
+		delete_transient( 'newspack_lite_site_flush_lock' );
+
+		Lite_Site::register_rewrite_rules();
+
+		$this->assertSame( 'index.php?newspack_lite_site_view=archive', get_option( 'rewrite_rules' )['^lite/?$'] ?? null, 'The rules are saved with the current query var.' );
+	}
+
+	/**
+	 * Current rules on a site with Lite Site on are not flushed again.
+	 */
+	public function test_enabled_does_not_flush_current_rules() {
+		self::set_settings( [ 'enabled' => true ] );
+		Lite_Site::register_rewrite_rules();
+		self::flush_rules();
+		delete_transient( 'newspack_lite_site_flush_rewrite_rules' );
+		delete_transient( 'newspack_lite_site_flush_lock' );
+		$flushes = did_action( 'generate_rewrite_rules' );
+
+		Lite_Site::register_rewrite_rules();
+
+		$this->assertSame( $flushes, did_action( 'generate_rewrite_rules' ), 'The rules are not flushed.' );
+	}
+
+	/**
 	 * While Lite Site is on, its addresses are routed to it as before.
 	 */
 	public function test_enabled_routes_lite_addresses() {
@@ -131,11 +163,11 @@ class Test_Lite_Site_Off_State extends Lite_Site_TestCase {
 		self::flush_rules();
 
 		$this->go_to( '/lite/' );
-		$this->assertSame( 'archive', get_query_var( 'is_lite' ), 'The Lite Site home is routed to Lite Site.' );
+		$this->assertSame( 'archive', get_query_var( 'newspack_lite_site_view' ), 'The Lite Site home is routed to Lite Site.' );
 
 		$this->go_to( '/lite/a-story/' );
-		$this->assertSame( 'single', get_query_var( 'is_lite' ), 'An article is routed to Lite Site.' );
-		$this->assertSame( 'a-story', get_query_var( 'lite_path' ), 'The article path is passed on.' );
+		$this->assertSame( 'single', get_query_var( 'newspack_lite_site_view' ), 'An article is routed to Lite Site.' );
+		$this->assertSame( 'a-story', get_query_var( 'newspack_lite_site_path' ), 'The article path is passed on.' );
 	}
 
 	/**

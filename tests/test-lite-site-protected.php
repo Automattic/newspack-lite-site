@@ -117,11 +117,17 @@ class Test_Lite_Site_Protected extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * The publisher's own CSS reaches this page too, since it styles the
-	 * header and footer the notice shares with every other lite page.
+	 * CSS added through the shared style action reaches this page too,
+	 * since it styles the header and footer the notice shares with every
+	 * other lite page.
 	 */
-	public function test_the_notice_carries_the_custom_css() {
-		self::set_settings( [ 'custom_css' => '.back { letter-spacing: 0.05em; }' ] );
+	public function test_the_notice_carries_the_shared_styles() {
+		add_action(
+			'newspack_lite_site_styles',
+			function () {
+				echo '.back { letter-spacing: 0.05em; }';
+			}
+		);
 
 		$post_id        = $this->publish_protected();
 		$protected_post = get_post( $post_id );
@@ -130,7 +136,7 @@ class Test_Lite_Site_Protected extends Lite_Site_TestCase {
 		require dirname( __DIR__ ) . '/templates/protected.php';
 		$html = ob_get_clean();
 
-		$this->assertStringContainsString( '.back { letter-spacing: 0.05em; }', $html, 'The custom CSS should be printed.' );
+		$this->assertStringContainsString( '.back { letter-spacing: 0.05em; }', $html, 'The shared styles should be printed.' );
 	}
 
 	/**

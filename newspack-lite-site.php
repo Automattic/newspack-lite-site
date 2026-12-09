@@ -6,7 +6,7 @@
  * Author: Automattic
  * Author URI: https://newspack.com/
  * Requires at least: 6.6
- * Requires PHP: 8.0
+ * Requires PHP: 7.2
  * License: GPL3
  * Text Domain: newspack-lite-site
  * Domain Path: /languages/
@@ -29,11 +29,3 @@ if ( ! defined( 'NEWSPACK_LITE_SITE_PLUGIN_FILE' ) ) {
 require_once __DIR__ . '/vendor/autoload.php';
 
 Newspack_Lite_Site\Initializer::init();
-
-// Load language files.
-add_action(
-	'init',
-	function () {
-		load_plugin_textdomain( 'newspack-lite-site', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' ); // phpcs:ignore PluginCheck.CodeAnalysis.DiscouragedFunctions.load_plugin_textdomainFound -- Loads translations bundled in languages/, since the plugin ships outside WordPress.org.
-	}
-);

@@ -107,13 +107,13 @@ class Test_Lite_Site_Font_Family extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * The template prints the quotes as characters, not entities.
+	 * The page prints the quotes as characters, not entities.
 	 */
 	public function test_template_prints_unescaped_quotes() {
 		self::set_settings( [ 'font_body' => 'Source Serif 4' ] );
 
 		ob_start();
-		include dirname( __DIR__ ) . '/templates/lite-site-styles.php';
+		Lite_Site::print_styles();
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'font-family: "Source Serif 4";', $output );
@@ -170,7 +170,7 @@ class Test_Lite_Site_Font_Family extends Lite_Site_TestCase {
 		$this->assertSame( 'system-ui, -apple-system, sans-serif', Lite_Site::get_heading_font_family() );
 
 		ob_start();
-		include dirname( __DIR__ ) . '/templates/lite-site-styles.php';
+		Lite_Site::print_styles();
 		$output = ob_get_clean();
 		$this->assertMatchesRegularExpression( '/h1, h2, h3, h4, h5, h6 \{\s*font-family: system-ui, -apple-system, sans-serif;/', $output );
 	}
@@ -254,8 +254,8 @@ class Test_Lite_Site_Font_Family extends Lite_Site_TestCase {
 		$this->use_block_theme();
 		self::set_settings(
 			[
-				'font_body'       => 'Inter',
-				'font_import_url' => 'https://fonts.googleapis.com/css2?family=Inter',
+				'font_body'   => 'Inter',
+				'font_google' => true,
 			]
 		);
 
@@ -263,7 +263,7 @@ class Test_Lite_Site_Font_Family extends Lite_Site_TestCase {
 
 		$this->assertStringContainsString( '@font-face', $output );
 		$this->assertStringContainsString( 'nls-block-theme/assets/fonts/inter.woff2', $output );
-		$this->assertStringNotContainsString( 'fonts.googleapis.com', $output, 'The embed field is not used on a block theme.' );
+		$this->assertStringNotContainsString( 'fonts.googleapis.com', $output, 'Google Fonts is not used on a block theme.' );
 	}
 
 	/**

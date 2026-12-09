@@ -1,8 +1,8 @@
 === Newspack Lite Site ===
-Contributors: automattic
+Contributors: laurelfulford
 Requires at least: 6.6
 Tested up to: 7.1
-Requires PHP: 8.0
+Requires PHP: 7.2
 Stable tag: trunk
 License: GPL-3.0
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -26,7 +26,7 @@ Readers reach the Lite Site at a path on your domain, such as `/lite/` or `/text
 * Links each Lite Site article to the full version, and keeps Lite Site pages out of search results.
 * Shows bylines and publication dates, including co-authors.
 * Lets you choose which categories and tags appear, how many posts each page lists and which path the Lite Site uses.
-* Matches your brand with a primary color, a font, footer text and custom CSS.
+* Matches your brand with a primary color, a font and footer text.
 * Imports articles from RSS feeds, so a backup WordPress site can publish coverage from another CMS.
 * Shows an offline page to readers whose browser has no connection, on sites using the PWA plugin.
 
@@ -58,7 +58,7 @@ Posts, pages and imported RSS entries. Developers can add other post types with 
 
 = Can I use this with a caching plugin? =
 
-Yes. Lite Site caches each article for 15 minutes and clears it when the article changes. A page caching plugin adds a second layer.
+Yes, and on a busy site we recommend one. Lite Site doesn't cache its pages itself, so a page cache is what spares the server during a traffic spike. Lite Site pages are the same for every reader, so a page cache can store them.
 
 = What happens if I deactivate the plugin? =
 
@@ -76,7 +76,7 @@ Lite Site addresses stop working. The rest of your site is not affected.
 Lite Site connects to these services only when you set them up:
 
 * **Google Analytics.** When you add a GA4 Measurement ID in Lite Site > Settings, Lite Site pages load Google's analytics script, which sends page views to Google. Google's [terms of service](https://marketingplatform.google.com/about/analytics/terms/us/) and [privacy policy](https://policies.google.com/privacy) apply.
-* **Font provider.** When you add a font import URL, Lite Site pages load that stylesheet from the provider you chose, such as Google Fonts or Adobe Fonts, and that provider's terms apply.
+* **Google Fonts.** When you turn on Load from Google Fonts in Lite Site > Settings > Appearance, Lite Site pages load the Body Font from Google Fonts (fonts.googleapis.com), which receives each reader's IP address. Google's [terms of service](https://policies.google.com/terms) and [privacy policy](https://policies.google.com/privacy) apply.
 * **RSS feeds.** When you add a feed under Lite Site > RSS, your site fetches that feed and its images on the schedule you set.
 
 == Changelog ==

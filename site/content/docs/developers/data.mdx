@@ -3,7 +3,7 @@ title: Data
 description: What Lite Site stores, for queries, migrations, and reports, and how to remove all of it.
 ---
 
-Lite Site keeps its data in standard WordPress storage, so any tool that reads WordPress can read it. Settings, the RSS feed list, a record that Lite Site has been turned on and the article cache generation sit in four options. Imported RSS items are posts of a custom post type. Short-lived caches are transients and object cache entries, and the RSS import runs on WordPress cron.
+Lite Site keeps its data in standard WordPress storage, so any tool that reads WordPress can read it. Settings, the RSS feed list and a record that Lite Site has been turned on sit in three options. Imported RSS items are posts of a custom post type. Short-lived caches are transients and object cache entries, and the RSS import runs on WordPress cron.
 
 This page lists the names to use when querying that data directly, in a migration or a report. Use the settings screens or the REST API when possible.
 
@@ -22,32 +22,31 @@ All settings are one option, `newspack_lite_site_settings`, stored as an array. 
 | `excluded_categories` | `int[]` | `[]` | Category IDs to leave out. |
 | `excluded_tags` | `int[]` | `[]` | Tag IDs to leave out. |
 | `footer_html` | `string` | `''` | Footer HTML, filtered with `wp_kses_post()`. |
-| `custom_css` | `string` | `''` | CSS added to every page, including the offline page. Stored as entered. On output, any `</style` is escaped so the CSS can't end the style element. |
 | `external_links_new_tab` | `bool` | `true` | Whether links to other sites open in a new tab. |
 | `ga4_measurement_id` | `string` | `''` | The Google Analytics 4 measurement ID. |
 | `primary_color` | `string` | `''` | A hex color, used on classic themes. Empty uses the Newspack theme's primary color, or the text color when the theme has none. Ignored on a block theme, where the link color, page background and text color come from its global styles, including changes made in the Site Editor. |
-| `font_import_url` | `string` | `''` | The address of a font stylesheet. Ignored on a block theme. |
 | `font_body` | `string` | `''` | The body font name. Empty uses a system font. On a block theme, it must name a font family registered in its global styles, from theme.json or the font library; that family's font faces are printed, and any other value counts as empty. Empty there uses the system font of the same kind as the theme's body font (serif, sans-serif or monospace). |
+| `font_google` | `bool` | `false` | Classic themes only. Whether lite pages load the body font from Google Fonts. The plugin builds the stylesheet address from the first family in `font_body`, which must be letters, digits and spaces; otherwise nothing loads. Settings saved with the former `font_import_url` key read back with this on when that address was a Google Fonts one. |
 | `font_heading` | `string` | `''` | Block themes only. The heading font, a font family registered in the theme's global styles; its font faces are printed. Empty, or any other value, uses the system font of the same kind as the theme's heading font, or of its body font when it sets no heading font; headings follow the body when that gives the same font. |
 
-Turning Lite Site on or off, changing its path, or the option's first save marks the rewrite rules for a refresh, through the `nls_flush_rewrite_rules` transient.
+Turning Lite Site on or off, changing its path, or the option's first save marks the rewrite rules for a refresh, through the `newspack_lite_site_flush_rewrite_rules` transient.
 
 ## Lite Site addresses
 
 Lite Site's addresses exist only once it has been turned on, so a site that never uses it keeps its path free for its own pages. The first time Lite Site is turned on, it sets the option `newspack_lite_site_was_enabled`, which is autoloaded and stays set when Lite Site is turned off. A site that is on when the plugin loads gets the option too.
 
 - **Never turned on:** no rewrite rules or query vars are registered, so the path behaves like any other address on the site. If saved rewrite rules still hold the Lite Site path, they are refreshed once.
-- **On:** the rewrite rules and the query vars `is_lite`, `lite_path` and `lite_page` route the path to Lite Site.
+- **On:** the rewrite rules and the query vars `newspack_lite_site_view`, `newspack_lite_site_path` and `newspack_lite_site_page` route the path to Lite Site.
 - **Turned off after being on:** the rules stay registered, and Lite Site addresses end up on the main site through a temporary (302) redirect. A published article goes to its permalink, even one the Lite Site category, tag or password rules left out. Any other address goes to the homepage. The redirect is never permanent, so browsers don't keep it after Lite Site is turned back on.
 
 On a site with the PWA plugin, Lite Site replaces the offline page, through the `offline_template` filter, only while it is on. It also adds its on or off state, and a hash of its offline template, to the precached offline page's revision through `wp_offline_error_precache_entry`, so readers' devices fetch the page again when either changes.
 
 ## RSS entries
 
-An imported RSS item is a post of type `nls_rss_entry`.
+An imported RSS item is a post of type `newspack_lite_rss`.
 
 - Not public in the usual sense: `public` is `false`, but the type is queryable on the front end and shows in the admin under the Lite Site menu.
-- REST base: `nls_rss_entry`, with `show_in_rest` on. Rewrite slug: `rss-entry`.
+- REST base: `newspack_lite_rss`, with `show_in_rest` on. Rewrite slug: `rss-entry`.
 - Supports title, editor, author, featured image, excerpt, and custom fields.
 - Taxonomies: `category` and `post_tag`.
 - Imported posts are created with the status `publish`.
@@ -56,9 +55,9 @@ An imported RSS item is a post of type `nls_rss_entry`.
 
 | Key | Description |
 | --- | --- |
-| `_rss_import_guid` | The item's unique ID from the feed. The importer uses it to skip an item it already has. |
-| `_rss_import_source_url` | The item's link on the original site. Stored only when the feed gives one. |
-| `_rss_import_feed_url` | The address of the feed the item came from. |
+| `_newspack_lite_site_rss_guid` | The item's unique ID from the feed. The importer uses it to skip an item it already has. |
+| `_newspack_lite_site_rss_source_url` | The item's link on the original site. Stored only when the feed gives one. |
+| `_newspack_lite_site_rss_feed_url` | The address of the feed the item came from. |
 
 ## RSS feeds and the scheduled import
 
@@ -75,24 +74,17 @@ The list of feeds is one option, `newspack_lite_site_rss_importer`, stored as `[
 
 Each active feed has its own recurring WP-Cron event on the hook `newspack_lite_site_rss_import`, and the feed's ID is the event's only argument. A paused feed has no event. Each run imports at most 50 new items.
 
-While a feed imports, a transient named `nls_rss_importing_` plus the feed ID holds a lock for up to 5 minutes, so two runs can't overlap.
+While a feed imports, a transient named `newspack_lite_site_rss_importing_` plus the feed ID holds a lock for up to 5 minutes, so two runs can't overlap.
 
 Feeds are managed through the REST API in the `newspack-lite-site/v1` namespace, under `/rss-feeds`. They need the `manage_options` capability.
 
 ## Caches
 
-Lite Site keeps two short-lived copies so a busy site doesn't render the same page again and again.
+Lite Site renders every page on each request and stores no page HTML itself. A page cache in front of WordPress, such as the host's or a caching plugin's, can store Lite Site pages like any other page. Lite Site pages render as a signed-out reader sees them, so they are the same for every reader.
 
-- **Article cache.** The finished HTML of an article is stored as a transient named `nls_page_` plus the MD5 hash of its path and the current cache generation, for 15 minutes. It is stored only for ordinary requests to the site's own address, so a request with a query string or a login cookie doesn't fill it. The homepage is not stored.
-- **Address lookup cache.** The post an address belongs to is kept in the object cache, group `newspack_lite_site`, under a key that starts with `nls_post_`. A found post is kept for 3 hours. An address that finds nothing is kept for 5 minutes.
+- **Address lookup cache.** The post an address belongs to is kept in the object cache, group `newspack_lite_site`, under a key that starts with `newspack_lite_site_post_`. A found post is kept for 3 hours. An address that finds nothing is kept for 5 minutes.
 
-Saving a post clears both for its Lite Site address, including the address it had before the save. Deleting a post clears them too.
-
-Saving settings moves the cache generation on, which is a token in the `newspack_lite_site_page_cache_generation` option. Every article key changes with it, so no article stored before the save is read again and the next reader gets one rendered under the new settings. Nothing is deleted: the articles stored under the earlier generation are left to expire, and a site without a persistent object cache clears them on WordPress's twice-daily transient cleanup.
-
-The generation is a fresh token each time, never one used before, so putting a setting back to a value it held before starts a new generation rather than returning to an old one. That matters because saving a post clears the article key in use at the time and no other: an old generation coming back would serve articles that their posts have moved on from, or that have since been withdrawn.
-
-Address lookups don't depend on the settings or the generation, so a settings save keeps them.
+Saving a post clears the lookup for its Lite Site address, including the address it had before the save. Deleting a post clears it too. A settings save keeps lookups, since they don't depend on the settings.
 
 A second object cache group, `newspack-lite-site`, holds lookups for the admin screens, under keys that start with `entry_tags:` and `entry_feed_urls:`.
 
@@ -108,10 +100,10 @@ Deactivating or deleting the plugin leaves its data in place. Lite Site has no u
    wp plugin deactivate newspack-lite-site
    ```
 
-2. Delete the imported entries and the featured images imported with them, including entries in the trash. Their meta (`_rss_import_*`) goes with them. An image an editor has since reused elsewhere is deleted too, so check the list first if that may have happened. Keep the `-n` checks: an empty parent list would select every unattached image.
+2. Delete the imported entries and the featured images imported with them, including entries in the trash. Their meta (`_newspack_lite_site_rss_*`) goes with them. An image an editor has since reused elsewhere is deleted too, so check the list first if that may have happened. Keep the `-n` checks: an empty parent list would select every unattached image.
 
    ```bash
-   ENTRIES=$(wp post list --post_type=nls_rss_entry --post_status=any,trash --format=ids)
+   ENTRIES=$(wp post list --post_type=newspack_lite_rss --post_status=any,trash --format=ids)
    if [ -n "$ENTRIES" ]; then
      IMAGES=$(wp post list --post_type=attachment --post_parent__in="$(echo $ENTRIES | tr ' ' ',')" --format=ids)
      if [ -n "$IMAGES" ]; then wp post delete $IMAGES --force; fi
@@ -125,7 +117,7 @@ Deactivating or deleting the plugin leaves its data in place. Lite Site has no u
    wp cron event delete newspack_lite_site_rss_import
    ```
 
-4. Delete the four options.
+4. Delete the options. The last one exists only on sites that ran a version of Lite Site that stored article pages.
 
    ```bash
    wp option delete newspack_lite_site_settings
@@ -134,16 +126,16 @@ Deactivating or deleting the plugin leaves its data in place. Lite Site has no u
    wp option delete newspack_lite_site_page_cache_generation
    ```
 
-5. Delete the cached articles and the other transients, which all start with `nls_`. This matches the options table only.
+5. Delete the transients, which all start with `newspack_lite_site_`. This matches the options table only.
 
    ```bash
-   wp db query "DELETE FROM $(wp db prefix)options WHERE option_name LIKE '\_transient\_nls\_%' OR option_name LIKE '\_transient\_timeout\_nls\_%'"
+   wp db query "DELETE FROM $(wp db prefix)options WHERE option_name LIKE '\_transient\_newspack\_lite\_site\_%' OR option_name LIKE '\_transient\_timeout\_newspack\_lite\_site\_%'"
    ```
 
    On a host without a MySQL client, use WP-CLI's transient commands instead. They only reach transients stored in the database, so they do nothing on a site with a persistent object cache. Step 6 covers that case.
 
    ```bash
-   wp transient list --search='nls_*' --fields=name --format=csv | tail -n +2 | xargs -r -n1 wp transient delete
+   wp transient list --search='newspack_lite_site_*' --fields=name --format=csv | tail -n +2 | xargs -r -n1 wp transient delete
    ```
 
 6. Clear the object cache, which clears it for the whole site, then refresh the rewrite rules so the Lite Site address stops resolving.

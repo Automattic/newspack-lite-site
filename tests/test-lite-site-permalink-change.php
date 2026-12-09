@@ -8,9 +8,9 @@
 use Newspack_Lite_Site\Lite_Site;
 
 /**
- * Covers the caches kept for the lite path a post had before a save moved it
- * or unpublished it, or a delete removed it, and for the paths of the pages
- * below a page that moves, which would otherwise go on serving there.
+ * Covers the post lookups kept for the lite path a post had before a save
+ * moved it, or a delete removed it, and for the paths of the pages below a
+ * page that moves, which would otherwise go on resolving there.
  */
 class Test_Lite_Site_Permalink_Change extends Lite_Site_TestCase {
 
@@ -25,8 +25,8 @@ class Test_Lite_Site_Permalink_Change extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * A post's old lite URL stops resolving to it, and stops serving its
-	 * cached page, once a save changes the post's permalink.
+	 * A post's old lite URL stops resolving to it once a save changes the
+	 * post's permalink.
 	 *
 	 * @dataProvider data_permalink_changes
 	 *
@@ -42,7 +42,7 @@ class Test_Lite_Site_Permalink_Change extends Lite_Site_TestCase {
 
 		wp_update_post( array_merge( [ 'ID' => $post_id ], $changes ) );
 
-		$this->assertFalse( get_transient( $cache_key ), 'The page cached at the old path is cleared.' );
+		$this->assertFalse( $this->is_cached( $cache_key ), 'The lookup cached at the old path is cleared.' );
 		$this->assertNull( Lite_Site::resolve_post( $old_path ), 'The old path no longer resolves.' );
 	}
 
@@ -75,8 +75,8 @@ class Test_Lite_Site_Permalink_Change extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * A page's old lite URL stops resolving to it, and stops serving its
-	 * cached page, once it moves under a new parent.
+	 * A page's old lite URL stops resolving to it once it moves under a new
+	 * parent.
 	 */
 	public function test_old_path_stops_serving_page_after_parent_change() {
 		$page_args = [
@@ -103,13 +103,13 @@ class Test_Lite_Site_Permalink_Change extends Lite_Site_TestCase {
 			]
 		);
 
-		$this->assertFalse( get_transient( $cache_key ), 'The page cached at the old path is cleared.' );
+		$this->assertFalse( $this->is_cached( $cache_key ), 'The lookup cached at the old path is cleared.' );
 		$this->assertNull( Lite_Site::resolve_post( 'about/team' ), 'The old path no longer resolves.' );
 	}
 
 	/**
-	 * The pages below a page stop resolving, and stop serving their cached
-	 * pages, at the lite URLs they had once a save moves that page.
+	 * The pages below a page stop resolving at the lite URLs they had once a
+	 * save moves that page.
 	 *
 	 * @dataProvider data_ancestor_moves
 	 *
@@ -128,7 +128,7 @@ class Test_Lite_Site_Permalink_Change extends Lite_Site_TestCase {
 		wp_update_post( array_merge( [ 'ID' => $pages['about'] ], $changes ) );
 
 		foreach ( $cache_keys as $path => $cache_key ) {
-			$this->assertFalse( get_transient( $cache_key ), "The page cached at $path is cleared." );
+			$this->assertFalse( $this->is_cached( $cache_key ), "The lookup cached at $path is cleared." );
 			$this->assertNull( Lite_Site::resolve_post( $path ), "$path no longer resolves." );
 		}
 	}
@@ -147,8 +147,8 @@ class Test_Lite_Site_Permalink_Change extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * A published page below an unpublished one stops serving its cached
-	 * page at the lite URL it had once a save moves a page above both.
+	 * A published page below an unpublished one stops resolving at the lite
+	 * URL it had once a save moves a page above both.
 	 */
 	public function test_old_path_below_unpublished_page_stops_serving_after_ancestor_moves() {
 		$pages = $this->create_page_tree();
@@ -167,7 +167,8 @@ class Test_Lite_Site_Permalink_Change extends Lite_Site_TestCase {
 			]
 		);
 
-		$this->assertFalse( get_transient( $cache_key ) );
+		$this->assertFalse( $this->is_cached( $cache_key ), 'The lookup cached at the old path is cleared.' );
+		$this->assertNull( Lite_Site::resolve_post( 'about/team/lead' ), 'The old path no longer resolves.' );
 	}
 
 	/**
@@ -189,8 +190,8 @@ class Test_Lite_Site_Permalink_Change extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * Saving a page without moving it leaves the pages below it cached, since
-	 * their lite URLs and content are unchanged.
+	 * Saving a page without moving it leaves the lookups of the pages below
+	 * it cached, since their lite URLs are unchanged.
 	 */
 	public function test_saving_page_in_place_keeps_descendant_pages_cached() {
 		$pages     = $this->create_page_tree();
@@ -203,7 +204,7 @@ class Test_Lite_Site_Permalink_Change extends Lite_Site_TestCase {
 			]
 		);
 
-		$this->assertSame( 'Cached lite page', get_transient( $cache_key ) );
+		$this->assertTrue( $this->is_cached( $cache_key ) );
 	}
 
 	/**
@@ -238,131 +239,14 @@ class Test_Lite_Site_Permalink_Change extends Lite_Site_TestCase {
 			]
 		);
 
-		$this->assertFalse( get_transient( $nearest ), 'A page within the limit is cleared.' );
-		$this->assertSame( 'Cached lite page', get_transient( $past ), 'A page past the limit is left to expire.' );
-	}
-
-	/**
-	 * A post moved to another category stops serving its cached page at the
-	 * lite URL of its old category.
-	 *
-	 * Only the page is checked: WordPress still finds the post at a path
-	 * naming another category, so the lookup there stays correct. A save
-	 * changes the category before wp_after_insert_post runs, so the permalink
-	 * of the post as it was before the save already names the new category.
-	 */
-	public function test_category_change_clears_page_cached_at_old_category_path() {
-		$this->set_category_permalinks();
-		$old_category_id = self::factory()->category->create( [ 'slug' => 'news' ] );
-		$new_category_id = self::factory()->category->create( [ 'slug' => 'sports' ] );
-		$post_id         = self::factory()->post->create(
-			[
-				'post_status'   => 'publish',
-				'post_name'     => 'a-story',
-				'post_category' => [ $old_category_id ],
-			]
-		);
-		$cache_key       = $this->visit_lite_path( 'news/a-story' );
-
-		wp_update_post(
-			[
-				'ID'            => $post_id,
-				'post_category' => [ $new_category_id ],
-			]
-		);
-
-		$this->assertFalse( get_transient( $cache_key ), 'The page cached at the old category path is cleared.' );
-	}
-
-	/**
-	 * An unpublished post stops serving its cached page at the lite URL it
-	 * was published at, which the cache would otherwise serve without
-	 * looking the post up.
-	 *
-	 * @dataProvider data_unpublishing
-	 *
-	 * @param string $status The status the post moves to.
-	 */
-	public function test_unpublishing_clears_page_cached_at_published_path( $status ) {
-		$post_id   = self::factory()->post->create(
-			[
-				'post_status' => 'publish',
-				'post_name'   => 'a-story',
-			]
-		);
-		$cache_key = $this->visit_lite_path( 'a-story' );
-
-		if ( 'trash' === $status ) {
-			wp_trash_post( $post_id );
-		} else {
-			wp_update_post(
-				[
-					'ID'          => $post_id,
-					'post_status' => $status,
-				]
-			);
-		}
-
-		$this->assertFalse( get_transient( $cache_key ), 'The page cached at the published path is cleared.' );
-	}
-
-	/**
-	 * Statuses that take a post off its lite URL and change its permalink.
-	 *
-	 * @return array[]
-	 */
-	public function data_unpublishing() {
-		return [
-			'moved to drafts' => [ 'draft' ],
-			'trashed'         => [ 'trash' ],
-		];
-	}
-
-	/**
-	 * A permanently deleted post stops serving its cached page at the lite
-	 * URL it was published at, which the cache would otherwise serve without
-	 * looking the post up.
-	 *
-	 * @dataProvider data_deleted_post_paths
-	 *
-	 * @param bool   $category_permalinks Whether permalinks include the category.
-	 * @param string $path                The post's lite path.
-	 */
-	public function test_deleting_post_clears_page_cached_at_its_path( $category_permalinks, $path ) {
-		if ( $category_permalinks ) {
-			$this->set_category_permalinks();
-		}
-		$post_id   = self::factory()->post->create(
-			[
-				'post_status'   => 'publish',
-				'post_name'     => 'a-story',
-				'post_category' => [ self::factory()->category->create( [ 'slug' => 'news' ] ) ],
-			]
-		);
-		$cache_key = $this->visit_lite_path( $path );
-
-		wp_delete_post( $post_id, true );
-
-		$this->assertFalse( get_transient( $cache_key ), 'The page cached at the published path is cleared.' );
-	}
-
-	/**
-	 * Lite paths of a deleted post, including one built from the categories
-	 * that deleting removes from the post.
-	 *
-	 * @return array[]
-	 */
-	public function data_deleted_post_paths() {
-		return [
-			'post'                     => [ false, 'a-story' ],
-			'post filed in a category' => [ true, 'news/a-story' ],
-		];
+		$this->assertFalse( $this->is_cached( $nearest ), 'A page within the limit is cleared.' );
+		$this->assertTrue( $this->is_cached( $past ), 'A page past the limit is left to expire.' );
 	}
 
 	/**
 	 * The pages below a permanently deleted page, which move up a level,
-	 * stop resolving and serving their cached pages at the lite URLs they
-	 * had under it, and resolve right away at the ones they move to.
+	 * stop resolving at the lite URLs they had under it, and resolve right
+	 * away at the ones they move to.
 	 */
 	public function test_deleting_page_moves_descendants_to_new_paths() {
 		$pages      = $this->create_page_tree();
@@ -375,7 +259,7 @@ class Test_Lite_Site_Permalink_Change extends Lite_Site_TestCase {
 		wp_delete_post( $pages['about'], true );
 
 		foreach ( $cache_keys as $path => $cache_key ) {
-			$this->assertFalse( get_transient( $cache_key ), "The page cached at $path is cleared." );
+			$this->assertFalse( $this->is_cached( $cache_key ), "The lookup cached at $path is cleared." );
 			$this->assertNull( Lite_Site::resolve_post( $path ), "$path no longer resolves." );
 		}
 		$this->assertSame( $pages['team'], Lite_Site::resolve_post( 'team' )->ID ?? null, 'The page resolves at the path it moved up to.' );
@@ -407,16 +291,26 @@ class Test_Lite_Site_Permalink_Change extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * Look up a lite path and cache a page for it, as a reader's visit would.
+	 * Look up a lite path, as a reader's visit would, which caches the lookup.
 	 *
 	 * @param string $path Lite path.
-	 * @return string The key of the cached page.
+	 * @return string The key of the cached lookup.
 	 */
 	private function visit_lite_path( $path ) {
 		$this->assertInstanceOf( WP_Post::class, Lite_Site::resolve_post( $path ), 'The post resolves at the path before the save.' );
 
-		$cache_key = $this->get_request_page_cache_key( '/lite/' . $path . '/' );
-		set_transient( $cache_key, 'Cached lite page', MINUTE_IN_SECONDS );
+		$cache_key = self::invoke_private( Lite_Site::class, 'get_post_lookup_cache_key', [ $path ] );
+		$this->assertTrue( $this->is_cached( $cache_key ), 'The visit cached the lookup.' );
 		return $cache_key;
+	}
+
+	/**
+	 * Whether a post lookup is cached.
+	 *
+	 * @param string $cache_key Lookup cache key.
+	 * @return bool
+	 */
+	private function is_cached( $cache_key ) {
+		return false !== wp_cache_get( $cache_key, 'newspack_lite_site' );
 	}
 }

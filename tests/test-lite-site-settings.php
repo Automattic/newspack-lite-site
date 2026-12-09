@@ -16,7 +16,7 @@ class Test_Lite_Site_Settings extends Lite_Site_TestCase {
 	/**
 	 * The transient used to defer a rewrite rule flush.
 	 */
-	const FLUSH_TRANSIENT = 'nls_flush_rewrite_rules';
+	const FLUSH_TRANSIENT = 'newspack_lite_site_flush_rewrite_rules';
 
 	/**
 	 * Clear the deferred flush flag between tests.
@@ -139,24 +139,85 @@ class Test_Lite_Site_Settings extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * A font import URL is stored as a bare URL.
+	 * Load from Google Fonts is stored as a boolean, off unless turned on.
 	 */
-	public function test_sanitizes_font_import_url() {
-		$url = 'https://fonts.googleapis.com/css2?family=Inter';
-
-		$this->assertSame( $url, $this->sanitize( [ 'font_import_url' => $url ] )['font_import_url'], 'A bare URL should be kept.' );
-		$this->assertSame( '', $this->sanitize( [ 'font_import_url' => '   ' ] )['font_import_url'], 'Whitespace should yield an empty value.' );
-		$this->assertSame( '', $this->sanitize( [] )['font_import_url'], 'A missing URL should be empty.' );
+	public function test_sanitizes_font_google() {
+		$this->assertTrue( $this->sanitize( [ 'font_google' => '1' ] )['font_google'] );
+		$this->assertFalse( $this->sanitize( [ 'font_google' => '' ] )['font_google'] );
+		$this->assertFalse( $this->sanitize( [] )['font_google'] );
 	}
 
 	/**
-	 * Pasting a whole `<link>` tag stores just its href.
+	 * A font stylesheet address is never stored, whatever is sent.
 	 */
-	public function test_extracts_font_url_from_link_tag() {
-		$url = 'https://fonts.googleapis.com/css2?family=Inter';
-		$tag = '<link rel="stylesheet" href="' . $url . '">';
+	public function test_drops_font_import_url() {
+		$sanitized = $this->sanitize( [ 'font_import_url' => 'https://attacker.example/fonts.css' ] );
 
-		$this->assertSame( $url, $this->sanitize( [ 'font_import_url' => $tag ] )['font_import_url'], 'The href should be extracted from the tag.' );
+		$this->assertArrayNotHasKey( 'font_import_url', $sanitized );
+		$this->assertFalse( $sanitized['font_google'], 'Sending an address turns nothing on.' );
+	}
+
+	/**
+	 * Settings saved with a Google Fonts address read back with Load from
+	 * Google Fonts on and no address.
+	 */
+	public function test_upgrades_a_saved_google_fonts_address() {
+		update_option(
+			Lite_Site_Settings::OPTION_NAME,
+			[
+				'font_import_url' => 'https://fonts.googleapis.com/css2?family=Inter&display=swap',
+				'font_body'       => 'Inter',
+			]
+		);
+
+		$settings = get_option( Lite_Site_Settings::OPTION_NAME );
+
+		$this->assertArrayNotHasKey( 'font_import_url', $settings );
+		$this->assertTrue( $settings['font_google'] );
+		$this->assertSame( 'Inter', $settings['font_body'] );
+	}
+
+	/**
+	 * Settings saved with another provider's address read back with Load from
+	 * Google Fonts off and no address.
+	 */
+	public function test_upgrades_a_saved_address_from_another_provider() {
+		update_option( Lite_Site_Settings::OPTION_NAME, [ 'font_import_url' => 'https://use.typekit.net/abc1234.css' ] );
+
+		$settings = get_option( Lite_Site_Settings::OPTION_NAME );
+
+		$this->assertArrayNotHasKey( 'font_import_url', $settings );
+		$this->assertFalse( $settings['font_google'] );
+	}
+
+	/**
+	 * The settings route still returns settings saved with a font address,
+	 * which its schema no longer lists.
+	 */
+	public function test_settings_route_reads_settings_saved_with_a_font_address() {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		do_action( 'rest_api_init' );
+		// Store the value as an older version saved it, past today's sanitizing.
+		remove_all_filters( 'sanitize_option_' . Lite_Site_Settings::OPTION_NAME );
+		update_option(
+			Lite_Site_Settings::OPTION_NAME,
+			array_merge(
+				array_diff_key( $this->sanitize( [] ), [ 'font_google' => true ] ),
+				[ 'font_import_url' => 'https://fonts.googleapis.com/css2?family=Inter' ]
+			)
+		);
+
+		$data = rest_do_request( new WP_REST_Request( 'GET', '/wp/v2/settings' ) )->get_data();
+
+		$this->assertIsArray( $data[ Lite_Site_Settings::OPTION_NAME ] ?? null );
+		$this->assertTrue( $data[ Lite_Site_Settings::OPTION_NAME ]['font_google'] );
+	}
+
+	/**
+	 * CSS written into the settings is never stored.
+	 */
+	public function test_drops_custom_css() {
+		$this->assertArrayNotHasKey( 'custom_css', $this->sanitize( [ 'custom_css' => 'body { color: red; }' ] ) );
 	}
 
 	/**
@@ -176,12 +237,11 @@ class Test_Lite_Site_Settings extends Lite_Site_TestCase {
 				'excluded_categories',
 				'excluded_tags',
 				'footer_html',
-				'custom_css',
 				'external_links_new_tab',
 				'ga4_measurement_id',
 				'primary_color',
-				'font_import_url',
 				'font_body',
+				'font_google',
 				'font_heading',
 			] as $key
 		) {

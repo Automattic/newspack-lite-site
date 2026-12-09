@@ -31,12 +31,11 @@ function getDefaultSettings(): SiteSettings {
 		excluded_categories: [],
 		excluded_tags: [],
 		footer_html: '',
-		custom_css: '',
 		external_links_new_tab: true,
 		ga4_measurement_id: '',
 		primary_color: '',
-		font_import_url: '',
 		font_body: '',
+		font_google: false,
 		font_heading: '',
 	};
 }

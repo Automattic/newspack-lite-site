@@ -30,7 +30,7 @@ class RSS_Importer {
 	/**
 	 * Transient key prefix for per-RSS-feed import locks.
 	 */
-	const LOCK_PREFIX = 'nls_rss_importing_';
+	const LOCK_PREFIX = 'newspack_lite_site_rss_importing_';
 
 	/**
 	 * Lock time-to-live in seconds. If a process crashes mid-import, the lock
@@ -55,6 +55,30 @@ class RSS_Importer {
 		add_action( self::CRON_HOOK, [ __CLASS__, 'run_scheduled_import' ] );
 		add_filter( 'cron_schedules', [ __CLASS__, 'register_cron_intervals' ] ); // phpcs:ignore WordPress.WP.CronInterval.CronSchedulesInterval
 		add_action( 'rest_api_init', [ __CLASS__, 'register_rest_routes' ] );
+		// Activation restores them too; this catches a plugin turned back on
+		// without running its activation hook, such as by renaming its folder.
+		add_action( 'admin_init', [ __CLASS__, 'restore_missing_imports' ] );
+	}
+
+	/**
+	 * Schedule the import again for each active feed that has lost its event.
+	 *
+	 * The shorter intervals are schedules this plugin adds. When WP-Cron runs
+	 * while the plugin is inactive, those schedules don't exist, so WordPress
+	 * drops the feed's recurring event and nothing would import again. Runs on
+	 * activation and on admin page loads, never on the front end. The next
+	 * run is one interval from now, as when the feed was added.
+	 */
+	public static function restore_missing_imports() {
+		foreach ( self::get_feeds() as $feed_id => $feed ) {
+			if ( 'active' !== ( $feed['status'] ?? '' ) || empty( $feed['interval'] ) ) {
+				continue;
+			}
+
+			if ( false === wp_next_scheduled( self::CRON_HOOK, [ (string) $feed_id ] ) ) {
+				self::schedule_feed_import( (string) $feed_id, (string) $feed['interval'] );
+			}
+		}
 	}
 
 	/**
@@ -743,8 +767,6 @@ class RSS_Importer {
 		add_filter( 'http_request_args', [ __CLASS__, 'cap_import_request_args' ], 10, 2 ); // phpcs:ignore WordPressVIPMinimum.Hooks.RestrictedHooks.http_request_args -- not modifying timeout.
 
 		try {
-			include_once ABSPATH . WPINC . '/feed.php';
-
 			$feed = fetch_feed( $feed_url );
 
 			if ( is_wp_error( $feed ) ) {
@@ -846,7 +868,7 @@ class RSS_Importer {
 	 */
 	private static function get_existing_guids( array $items ): array {
 		$guids = array_values(
-			array_map( fn( $item ) => self::get_item_guid( $item ), $items )
+			array_map( [ __CLASS__, 'get_item_guid' ], $items )
 		);
 
 		if ( empty( $guids ) ) {
@@ -862,7 +884,7 @@ class RSS_Importer {
 				'update_post_term_cache' => false,
 				'meta_query'             => [ // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
 					[
-						'key'     => '_rss_import_guid',
+						'key'     => '_newspack_lite_site_rss_guid',
 						'value'   => $guids,
 						'compare' => 'IN',
 					],
@@ -872,7 +894,7 @@ class RSS_Importer {
 
 		$existing_guids = [];
 		foreach ( $existing_posts as $post ) {
-			$guid = get_post_meta( $post->ID, '_rss_import_guid', true );
+			$guid = get_post_meta( $post->ID, '_newspack_lite_site_rss_guid', true );
 			if ( $guid ) {
 				$existing_guids[ $guid ] = true;
 			}
@@ -922,14 +944,14 @@ class RSS_Importer {
 			return 'failed';
 		}
 
-		update_post_meta( $post_id, '_rss_import_guid', $guid );
+		update_post_meta( $post_id, '_newspack_lite_site_rss_guid', $guid );
 
 		$source_url = $item->get_permalink();
 		if ( ! empty( $source_url ) ) {
-			update_post_meta( $post_id, '_rss_import_source_url', esc_url_raw( $source_url ) );
+			update_post_meta( $post_id, '_newspack_lite_site_rss_source_url', esc_url_raw( $source_url ) );
 		}
 
-		update_post_meta( $post_id, '_rss_import_feed_url', esc_url_raw( $feed_url ) );
+		update_post_meta( $post_id, '_newspack_lite_site_rss_feed_url', esc_url_raw( $feed_url ) );
 
 		// Detect and sideload the featured image.
 		$image_url = self::get_featured_image_url( $item );

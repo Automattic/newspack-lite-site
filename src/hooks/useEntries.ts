@@ -15,7 +15,7 @@ import { type Filter, type View } from '@wordpress/dataviews';
  */
 import { type EntriesNotice, type EntryMutation, type RssEntry } from '../types/rss-entries';
 
-const ENTRIES_PATH = '/wp/v2/nls_rss_entry';
+const ENTRIES_PATH = '/wp/v2/newspack_lite_rss';
 const FIELDS = 'id,title,date,status,author,categories,tags,link,feed_id,feed_label,source_url,author_name,author_avatar_urls,lite_url';
 const SEARCH_DEBOUNCE_MS = 300;
 const SORT_FIELDS = [ 'date', 'title', 'author' ];

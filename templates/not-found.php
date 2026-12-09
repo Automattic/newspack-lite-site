@@ -16,8 +16,6 @@ defined( 'ABSPATH' ) || exit;
 
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Required from the lite templates, so these variables are local to the method that includes them.
 
-Lite_Site::mark_not_found();
-
 /*
  * Only the outermost render owns the response. A nested one — a shortcode or an
  * after-footer callback rendering another lite page — would otherwise hand its
@@ -25,8 +23,7 @@ Lite_Site::mark_not_found();
  *
  * At the top level both are needed: a page cache in front of PHP would store
  * this answer, so a reader who asks for an article seconds before it publishes
- * would pin a 404 at the edge that outlives the post. The transient guard only
- * covers this plugin's own cache.
+ * would pin a 404 at the edge that outlives the post.
  */
 if ( ! Lite_Site::is_nested_render() ) {
 	status_header( 404 );
@@ -36,7 +33,7 @@ if ( ! Lite_Site::is_nested_render() ) {
 $lite_home = home_url( Lite_Site::get_url_base() . '/' );
 ?>
 <!DOCTYPE html>
-<html lang="<?php bloginfo( 'language' ); ?>">
+<html lang="<?php echo esc_attr( get_bloginfo( 'language' ) ); ?>">
 <head>
 	<meta charset="<?php echo esc_attr( get_bloginfo( 'charset' ) ); ?>">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -55,8 +52,7 @@ $lite_home = home_url( Lite_Site::get_url_base() . '/' );
 	</title>
 	<?php
 	Lite_Site::print_font_stylesheet();
-	require __DIR__ . '/lite-site-styles.php';
-	Lite_Site::print_custom_css();
+	Lite_Site::print_styles();
 	Lite_Site::print_analytics_tag();
 	?>
 </head>
@@ -86,7 +82,7 @@ $lite_home = home_url( Lite_Site::get_url_base() . '/' );
 		?>
 		<hr class="separator">
 		<footer class="site-footer">
-			<?php echo Lite_Site::sanitize_fragment( $footer_html ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sanitize_fragment() strips this plugin's control classes and runs wp_kses_post(). ?>
+			<?php echo wp_kses_post( Lite_Site::strip_reserved_classes( $footer_html ) ); ?>
 		</footer>
 	<?php endif; ?>
 

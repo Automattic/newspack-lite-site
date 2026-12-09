@@ -1,6 +1,6 @@
 <?php
 /**
- * Register the nls_rss_entry custom post type.
+ * Register the newspack_lite_rss custom post type.
  *
  * @package newspack-lite-site
  */
@@ -10,11 +10,11 @@ namespace Newspack_Lite_Site;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Handles registration of the nls_rss_entry custom post type.
+ * Handles registration of the newspack_lite_rss custom post type.
  */
 class Post_Type {
 
-	const POST_TYPE = 'nls_rss_entry';
+	const POST_TYPE = 'newspack_lite_rss';
 
 	/**
 	 * Initialize hooks.
@@ -41,7 +41,7 @@ class Post_Type {
 	}
 
 	/**
-	 * Registers the nls_rss_entry custom post type.
+	 * Registers the newspack_lite_rss custom post type.
 	 */
 	public static function register() {
 		register_post_type(
@@ -108,7 +108,9 @@ class Post_Type {
 		$fields = [
 			'feed_id'     => [ __CLASS__, 'get_entry_feed_id' ],
 			'feed_label'  => [ __CLASS__, 'get_entry_feed_label' ],
-			'source_url'  => fn( $post ) => (string) get_post_meta( $post['id'], '_rss_import_source_url', true ),
+			'source_url'  => static function ( $post ) {
+				return (string) get_post_meta( $post['id'], '_newspack_lite_site_rss_source_url', true );
+			},
 			'author_name' => [ __CLASS__, 'get_author_name' ],
 			'lite_url'    => [ __CLASS__, 'get_lite_url' ],
 		];
@@ -196,7 +198,7 @@ class Post_Type {
 	 * @return string
 	 */
 	public static function get_entry_feed_id( array $post ): string {
-		$url = (string) get_post_meta( $post['id'], '_rss_import_feed_url', true );
+		$url = (string) get_post_meta( $post['id'], '_newspack_lite_site_rss_feed_url', true );
 		return '' !== $url ? RSS_Importer::get_feed_id( $url ) : '';
 	}
 
@@ -211,7 +213,7 @@ class Post_Type {
 		if ( '' === $id ) {
 			return '';
 		}
-		return self::get_entry_feeds()[ $id ] ?? self::get_feed_label( (string) get_post_meta( $post['id'], '_rss_import_feed_url', true ) );
+		return self::get_entry_feeds()[ $id ] ?? self::get_feed_label( (string) get_post_meta( $post['id'], '_newspack_lite_site_rss_feed_url', true ) );
 	}
 
 	/**
@@ -231,7 +233,7 @@ class Post_Type {
 		$urls = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
 			$wpdb->prepare(
 				"SELECT DISTINCT pm.meta_value FROM {$wpdb->postmeta} pm INNER JOIN {$wpdb->posts} p ON p.ID = pm.post_id WHERE pm.meta_key = %s AND pm.meta_value <> '' AND p.post_type = %s",
-				'_rss_import_feed_url',
+				'_newspack_lite_site_rss_feed_url',
 				self::POST_TYPE
 			)
 		);
@@ -321,7 +323,7 @@ class Post_Type {
 		}
 
 		$args['meta_query'][] = [
-			'key'   => '_rss_import_feed_url',
+			'key'   => '_newspack_lite_site_rss_feed_url',
 			'value' => $url,
 		];
 		return $args;

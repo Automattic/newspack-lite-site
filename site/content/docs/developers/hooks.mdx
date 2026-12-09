@@ -59,7 +59,7 @@ add_filter( 'newspack_lite_site_allowed_html', function ( $allowed_html ) {
 
 Sets which post types can have a Lite Site article page. A post of any other type shows "Page not found." at its Lite Site address. Use it to add a content type, such as events or a custom story format, or to remove one.
 
-The default is `[ 'post', 'page', 'nls_rss_entry' ]`, so posts, pages, and imported RSS entries. This is also the list the single article template checks.
+The default is `[ 'post', 'page', 'newspack_lite_rss' ]`, so posts, pages, and imported RSS entries. This is also the list the single article template checks.
 
 | Argument | Type | Description |
 | --- | --- | --- |
@@ -72,11 +72,11 @@ add_filter( 'newspack_lite_site_supported_post_types', function ( $types ) {
 } );
 ```
 
-Adding a type gives its posts an article page only. The Lite Site homepage queries posts and RSS entries (`post` and `nls_rss_entry`) and ignores this filter, so an added type, pages included, is reachable by its link but never listed there. A type also needs a public address that WordPress can match to a post. The category and tag filters in Settings apply to an added type only if it uses those taxonomies.
+Adding a type gives its posts an article page only. The Lite Site homepage queries posts and RSS entries (`post` and `newspack_lite_rss`) and ignores this filter, so an added type, pages included, is reachable by its link but never listed there. A type also needs a public address that WordPress can match to a post. The category and tag filters in Settings apply to an added type only if it uses those taxonomies.
 
 ## Styles
 
-These two actions print into the `<style>` tag of a Lite Site page. Print CSS only, with no `<style>` tags of your own. Use them for rules that depend on PHP, such as a value read from an option. For fixed rules, the **Custom CSS** setting is simpler.
+These two actions print into the `<style>` tag of a Lite Site page. Print CSS only, with no `<style>` tags of your own. Each page prints its CSS inline, so every rule adds to the weight of every page. Links that lead away from the Lite Site carry the `lite-site-external` class, so you can style them differently.
 
 ### `newspack_lite_site_styles`
 
@@ -110,7 +110,7 @@ Runs after the footer of a Lite Site article.
 | --- | --- | --- |
 | `$current_post` | `WP_Post` | The post the page shows. |
 
-The page is stored for 15 minutes and served to every reader, so callbacks run as a signed-out reader. Don't print anything specific to the person who is viewing it.
+Callbacks run as a signed-out reader, since a page cache in front of WordPress can serve the page to every reader. Don't print anything specific to the person who is viewing it.
 
 ```php
 add_action( 'newspack_lite_site_single_after_footer', function ( $current_post ) {

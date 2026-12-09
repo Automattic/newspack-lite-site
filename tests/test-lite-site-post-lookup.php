@@ -169,4 +169,33 @@ class Test_Lite_Site_Post_Lookup extends Lite_Site_TestCase {
 			unset( $_SERVER['HTTPS'] );
 		}
 	}
+
+	/**
+	 * Code outside the plugin that calls the cache handler v0.1.0 shipped
+	 * still clears the post's lookup, with a deprecation notice rather than
+	 * a fatal error.
+	 *
+	 * @expectedDeprecated Newspack_Lite_Site\Lite_Site::invalidate_page_cache
+	 */
+	public function test_deprecated_cache_handler_still_clears_the_lookup() {
+		global $wpdb;
+
+		$post_id = self::factory()->post->create(
+			[
+				'post_status' => 'publish',
+				'post_name'   => 'first-slug',
+			]
+		);
+
+		$this->assertNull( Lite_Site::resolve_post( 'second-slug' ), 'Nothing resolves at a slug no post has.' );
+
+		// Renamed without a save, so only the handler can clear the miss.
+		$wpdb->update( $wpdb->posts, [ 'post_name' => 'second-slug' ], [ 'ID' => $post_id ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Test setup.
+		clean_post_cache( $post_id );
+
+		Lite_Site::invalidate_page_cache( $post_id );
+
+		$resolved = Lite_Site::resolve_post( 'second-slug' );
+		$this->assertInstanceOf( WP_Post::class, $resolved, 'The post resolves at its new slug.' );
+	}
 }

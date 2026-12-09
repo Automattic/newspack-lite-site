@@ -82,7 +82,7 @@ class Test_Lite_Site_Access extends Lite_Site_TestCase {
 
 	/**
 	 * A lite path that isn't a string, which a query string such as
-	 * `lite_path[]=x` can supply, resolves to nothing rather than throwing.
+	 * `newspack_lite_site_path[]=x` can supply, resolves to nothing rather than throwing.
 	 */
 	public function test_does_not_resolve_a_path_that_is_not_a_string() {
 		self::factory()->post->create(
@@ -93,17 +93,5 @@ class Test_Lite_Site_Access extends Lite_Site_TestCase {
 		);
 
 		$this->assertNull( Lite_Site::resolve_post( [ 'public-story' ] ), 'An array path does not resolve.' );
-	}
-
-	/**
-	 * The page cache key ignores the query string, so cache-busting query
-	 * strings cannot mint unbounded transients.
-	 */
-	public function test_page_cache_key_ignores_query_string() {
-		$bare = Lite_Site::get_page_cache_key( '/lite/2024/07/01/a-story' );
-
-		$this->assertSame( $bare, Lite_Site::get_page_cache_key( '/lite/2024/07/01/a-story?utm_source=x' ), 'A query string does not change the key.' );
-		$this->assertSame( $bare, Lite_Site::get_page_cache_key( '/lite/2024/07/01/a-story/?utm_source=x' ), 'A trailing slash does not change the key.' );
-		$this->assertNotSame( $bare, Lite_Site::get_page_cache_key( '/lite/2024/07/01/another-story' ), 'Different paths get different keys.' );
 	}
 }

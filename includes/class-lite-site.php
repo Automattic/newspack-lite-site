@@ -16,11 +16,26 @@ class Lite_Site {
 
 	/**
 	 * How many pages below a moved or deleted page, nearest first and of any
-	 * status, have their caches cleared by that change. It bounds the work
-	 * one save or delete takes on; pages past it keep serving from their
-	 * caches until those expire.
+	 * status, have their cached post lookups cleared by that change. It
+	 * bounds the work one save or delete takes on; pages past it keep their
+	 * cached lookups until those expire.
 	 */
 	const MAX_DESCENDANTS_CLEARED = 100;
+
+	/**
+	 * Handle of the stylesheet every lite page shares.
+	 */
+	const STYLE_HANDLE = 'newspack-lite-site-page';
+
+	/**
+	 * Handle of the extra stylesheet liveblog pages print.
+	 */
+	const LIVEBLOG_STYLE_HANDLE = 'newspack-lite-site-liveblog';
+
+	/**
+	 * Handle of the single post page's script.
+	 */
+	const SINGLE_SCRIPT_HANDLE = 'newspack-lite-site-single';
 
 	/**
 	 * The longest srcset, in characters, this page will carry.
@@ -257,7 +272,7 @@ class Lite_Site {
 	 * @return bool True if it's a lite site request, false otherwise.
 	 */
 	public static function is_lite_site_request() {
-		$is_lite = get_query_var( 'is_lite' );
+		$is_lite = get_query_var( 'newspack_lite_site_view' );
 		return ! empty( $is_lite );
 	}
 
@@ -522,33 +537,99 @@ class Lite_Site {
 	}
 
 	/**
-	 * Get the custom CSS to inject into lite site pages.
+	 * Print the page's styles: the shared stylesheet, and the liveblog one
+	 * on a liveblog.
 	 *
-	 * @return string Custom CSS, or empty string if not set.
+	 * Lite pages carry their CSS inline, so a page needs no request beyond
+	 * itself, and write their own <head> without wp_head(), so each handle
+	 * is printed on its own, as print_font_stylesheet() does.
+	 *
+	 * @param bool $is_liveblog Whether the page is a liveblog.
 	 */
-	public static function get_custom_css() {
-		$settings = self::get_settings();
-		return ! empty( $settings['custom_css'] ) ? $settings['custom_css'] : '';
+	public static function print_styles( bool $is_liveblog = false ) {
+		self::print_inline_style( self::STYLE_HANDLE, 'lite-site-styles.php', self::get_font_css() );
+
+		if ( $is_liveblog ) {
+			self::print_inline_style( self::LIVEBLOG_STYLE_HANDLE, 'liveblog-styles.php' );
+		}
 	}
 
 	/**
-	 * Print the custom CSS in a style element.
-	 *
-	 * The CSS prints as written. A style element is raw text, so HTML
-	 * escaping would turn `>` into an entity that is never decoded, and
-	 * stripping tags would cut CSS such as `content: "<"`. The element can
-	 * only end at `</style`, so each one becomes `<\/style`, which CSS reads
-	 * as the same text inside a string, a url() or a comment.
+	 * Print the script of the single post page: images that load on a tap,
+	 * and tables that become a tab stop once they scroll.
 	 */
-	public static function print_custom_css() {
-		$custom_css = preg_replace( '#</(?=style)#i', '<\\/', self::get_custom_css() );
-		if ( '' === $custom_css ) {
-			return;
-		}
-		?>
-		<style id="newspack-lite-site-custom-css"><?php echo $custom_css; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Every `</style` is escaped above, so the CSS can't end the style element; HTML escaping would break selectors such as `>`. ?></style>
-		<?php
+	public static function print_single_script() {
+		$scripts = wp_scripts();
+		self::reset_handle( $scripts, self::SINGLE_SCRIPT_HANDLE );
+
+		$file = NEWSPACK_LITE_SITE_PLUGIN_DIR . 'assets/single.js';
+
+		wp_register_script( self::SINGLE_SCRIPT_HANDLE, false, [], (string) filemtime( $file ), true );
+		wp_add_inline_script(
+			self::SINGLE_SCRIPT_HANDLE,
+			(string) file_get_contents( $file ) // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A file inside the plugin, inlined so the page needs no request beyond itself.
+		);
+		$scripts->do_items( self::SINGLE_SCRIPT_HANDLE );
 	}
+
+	/**
+	 * Build the font-family rules for body text and headings.
+	 *
+	 * Built here rather than echoed from the style template: a family name is
+	 * quoted, and esc_html() would turn the quotes into entities, which a
+	 * style element does not decode. build_font_family() has already removed
+	 * every character that could end the declaration or the style element.
+	 *
+	 * @return string CSS rules.
+	 */
+	private static function get_font_css(): string {
+		$css = 'body { font-family: ' . self::get_font_family() . '; }';
+
+		$heading_family = self::get_heading_font_family();
+		if ( '' !== $heading_family ) {
+			$css .= "\nh1, h2, h3, h4, h5, h6 { font-family: " . $heading_family . '; }';
+		}
+
+		return $css;
+	}
+
+	/**
+	 * Print a style template as an inline style.
+	 *
+	 * @param string $handle   Style handle.
+	 * @param string $template File in templates/ that prints the CSS.
+	 * @param string $css      CSS to print before the template's, so the template and the hooks it fires can override it.
+	 */
+	private static function print_inline_style( string $handle, string $template, string $css = '' ) {
+		$file = NEWSPACK_LITE_SITE_PLUGIN_DIR . 'templates/' . $template;
+
+		ob_start();
+		require $file;
+		$css = trim( $css . "\n" . (string) ob_get_clean() );
+
+		$styles = wp_styles();
+		self::reset_handle( $styles, $handle );
+
+		wp_register_style( $handle, false, [], (string) filemtime( $file ) );
+		wp_add_inline_style( $handle, $css );
+		$styles->do_items( $handle );
+	}
+
+	/**
+	 * Forget a handle printed earlier in the request.
+	 *
+	 * A lite page can render inside another, and each render prints its own
+	 * CSS and script. Without this the second render would find the handle
+	 * done, and would print nothing, or the first render's inline code.
+	 *
+	 * @param \WP_Dependencies $dependencies wp_styles() or wp_scripts().
+	 * @param string           $handle       Handle to forget.
+	 */
+	private static function reset_handle( \WP_Dependencies $dependencies, string $handle ) {
+		$dependencies->remove( $handle );
+		$dependencies->done = array_values( array_diff( $dependencies->done, [ $handle ] ) );
+	}
+
 
 	/**
 	 * Get the footer HTML.
@@ -712,18 +793,33 @@ class Lite_Site {
 	}
 
 	/**
-	 * Get the font import URL set in the lite site settings.
+	 * Get the Google Fonts stylesheet address for the Body Font, on a classic
+	 * theme with Load from Google Fonts on.
 	 *
-	 * @return string Font provider URL, or empty string if not set.
+	 * The plugin builds the address from the font's name rather than taking
+	 * one from the publisher, so a lite page loads no stylesheet but Google's.
+	 * Only a name of letters, digits and spaces is sent, which covers every
+	 * Google Fonts family; a generic family such as serif sends nothing.
+	 *
+	 * @return string Stylesheet URL, or an empty string when no font should load.
 	 */
-	public static function get_font_import_url() {
+	public static function get_google_fonts_url(): string {
 		$settings = self::get_settings();
-		return ! empty( $settings['font_import_url'] ) ? $settings['font_import_url'] : '';
+		if ( wp_is_block_theme() || empty( $settings['font_google'] ) ) {
+			return '';
+		}
+
+		$family = self::build_font_family( (string) ( $settings['font_body'] ?? '' ) );
+		if ( ! preg_match( '/^"([A-Za-z0-9 ]{1,100})"/', $family, $matches ) ) {
+			return '';
+		}
+
+		return 'https://fonts.googleapis.com/css2?family=' . str_replace( ' ', '+', $matches[1] ) . '&display=swap';
 	}
 
 	/**
 	 * Print the fonts the settings choose: on a block theme, the font faces of the chosen
-	 * theme fonts; otherwise the font provider stylesheet, when one is set.
+	 * theme fonts; otherwise the Body Font's Google Fonts stylesheet, when Load from Google Fonts is on.
 	 *
 	 * Lite pages write their own <head> without wp_head(), so this prints
 	 * only this stylesheet: not the rest of what the site enqueues, and not
@@ -735,13 +831,13 @@ class Lite_Site {
 			return;
 		}
 
-		$font_import_url = self::get_font_import_url();
-		if ( ! $font_import_url ) {
+		$font_url = self::get_google_fonts_url();
+		if ( ! $font_url ) {
 			return;
 		}
 
-		// No version: a ver argument would change the URL the font provider receives.
-		wp_enqueue_style( 'newspack-lite-site-fonts', $font_import_url, [], null ); // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.MissingVersion
+		// No version: a ver argument would change the URL Google Fonts receives.
+		wp_enqueue_style( 'newspack-lite-site-fonts', $font_url, [], null ); // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.MissingVersion
 		wp_styles()->do_items( 'newspack-lite-site-fonts' );
 	}
 
@@ -1074,8 +1170,10 @@ class Lite_Site {
 	/**
 	 * Register rewrite rules for lite site pages and flush if a settings change is pending.
 	 *
-	 * The rules exist only once Lite Site has been turned on. Until then,
-	 * rules saved while they were registered for every site are flushed once.
+	 * The rules exist only once Lite Site has been turned on. Saved rules of
+	 * another shape are flushed once: those saved while the rules were
+	 * registered for every site, and those saved by a version that routed
+	 * with the `is_lite` query var.
 	 */
 	public static function register_rewrite_rules() {
 		if ( self::is_enabled() ) {
@@ -1083,42 +1181,45 @@ class Lite_Site {
 		}
 
 		$url_base = self::get_url_base();
-		$flush    = (bool) get_transient( 'nls_flush_rewrite_rules' );
+		$flush    = (bool) get_transient( 'newspack_lite_site_flush_rewrite_rules' );
 
 		if ( self::has_been_enabled() ) {
 			// Archive: /{url_base}.
 			add_rewrite_rule(
 				'^' . $url_base . '/?$',
-				'index.php?is_lite=archive',
+				'index.php?newspack_lite_site_view=archive',
 				'top'
 			);
 
 			// Archive paginated: /{url_base}/page/{n}. Must come before the single post catch-all.
 			add_rewrite_rule(
 				'^' . $url_base . '/page/([0-9]+)/?$',
-				'index.php?is_lite=archive&lite_page=$matches[1]',
+				'index.php?newspack_lite_site_view=archive&newspack_lite_site_page=$matches[1]',
 				'top'
 			);
 
 			// Single: /{url_base}/{post-slug}.
 			add_rewrite_rule(
 				'^' . $url_base . '/(.+)/?$',
-				'index.php?is_lite=single&lite_path=$matches[1]',
+				'index.php?newspack_lite_site_view=single&newspack_lite_site_path=$matches[1]',
 				'top'
 			);
-		} else {
-			$saved_rules = get_option( 'rewrite_rules' );
-			$saved_query = is_array( $saved_rules ) ? ( $saved_rules[ '^' . $url_base . '/?$' ] ?? '' ) : '';
-			// The lock keeps requests that arrive together, before the first flush is saved, from each flushing.
-			if ( is_string( $saved_query ) && 0 === strpos( $saved_query, 'index.php?is_lite=' ) && ! get_transient( 'nls_flush_lock' ) ) {
-				set_transient( 'nls_flush_lock', 1, MINUTE_IN_SECONDS );
-				$flush = true;
-			}
+		}
+
+		$saved_rules = get_option( 'rewrite_rules' );
+		$saved_query = is_array( $saved_rules ) ? ( $saved_rules[ '^' . $url_base . '/?$' ] ?? '' ) : '';
+		$is_stale    = is_string( $saved_query )
+			&& preg_match( '/^index\.php\?(?:is_lite|newspack_lite_site_view)=/', $saved_query )
+			&& ( ! self::has_been_enabled() || 'index.php?newspack_lite_site_view=archive' !== $saved_query );
+		// The lock keeps requests that arrive together, before the first flush is saved, from each flushing.
+		if ( $is_stale && ! get_transient( 'newspack_lite_site_flush_lock' ) ) {
+			set_transient( 'newspack_lite_site_flush_lock', 1, MINUTE_IN_SECONDS );
+			$flush = true;
 		}
 
 		// Deferred flush: triggered by a settings change, runs here so rules are already in $wp_rewrite.
 		if ( $flush ) {
-			delete_transient( 'nls_flush_rewrite_rules' );
+			delete_transient( 'newspack_lite_site_flush_rewrite_rules' );
 			flush_rewrite_rules(); // phpcs:ignore
 		}
 	}
@@ -1137,9 +1238,9 @@ class Lite_Site {
 		return array_merge(
 			$vars,
 			[
-				'is_lite',
-				'lite_path',
-				'lite_page',
+				'newspack_lite_site_view',
+				'newspack_lite_site_path',
+				'newspack_lite_site_page',
 			]
 		);
 	}
@@ -1151,7 +1252,7 @@ class Lite_Site {
 	 * site, so they work again as soon as it is turned back on.
 	 */
 	public static function handle_lite_site_templates() {
-		$is_lite = get_query_var( 'is_lite' );
+		$is_lite = get_query_var( 'newspack_lite_site_view' );
 
 		if ( ! $is_lite ) {
 			return;
@@ -1167,26 +1268,18 @@ class Lite_Site {
 		remove_all_actions( 'wp_footer' );
 
 		if ( 'archive' === $is_lite ) {
-			echo self::render_archive_page(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Output is fully escaped at the template level.
+			self::render_archive_page();
 			exit;
 		}
 
-		$cache_key = self::get_request_page_cache_key();
-		$cached    = '' !== $cache_key ? get_transient( $cache_key ) : false;
-
-		if ( false !== $cached ) {
-			echo $cached; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Output is fully escaped at the template level.
-			exit;
-		}
-
-		echo self::cache_single_page( $cache_key ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Output is fully escaped at the template level.
+		self::render_single_page();
 		exit;
 	}
 
 	/**
 	 * The full-site address a lite address leads to while Lite Site is off.
 	 *
-	 * @param string $is_lite The request's `is_lite` query var.
+	 * @param string $is_lite The request's `newspack_lite_site_view` query var.
 	 * @return string The permalink of the article at the lite address, or the homepage for any other lite address.
 	 */
 	private static function get_full_version_url( $is_lite ): string {
@@ -1194,7 +1287,7 @@ class Lite_Site {
 			return home_url( '/' );
 		}
 
-		$path    = get_query_var( 'lite_path' );
+		$path    = get_query_var( 'newspack_lite_site_path' );
 		$post_id = is_string( $path ) && '' !== $path ? self::lookup_post_id( $path ) : 0;
 		$post    = $post_id ? get_post( $post_id ) : null;
 
@@ -1248,17 +1341,6 @@ class Lite_Site {
 	const DATA_IMAGE_MAX_LENGTH = 2048;
 
 	/**
-	 * Whether the page being rendered is a lite not-found page.
-	 *
-	 * A not-found page must never be stored in the page cache: the post it
-	 * asked for may be published a moment later, and the cached 404 would
-	 * outlive it.
-	 *
-	 * @var bool
-	 */
-	private static bool $is_not_found = false;
-
-	/**
 	 * How many renders are on the stack.
 	 *
 	 * Only the outermost render owns the response. A nested one — a shortcode
@@ -1267,7 +1349,7 @@ class Lite_Site {
 	 *
 	 * @var int
 	 */
-	private static int $render_depth = 0;
+	private static $render_depth = 0;
 
 	/**
 	 * Whether the page being rendered sits inside another render.
@@ -1279,58 +1361,32 @@ class Lite_Site {
 	}
 
 	/**
-	 * Record that the page being rendered is a lite not-found page.
+	 * Print a lite single page.
 	 *
-	 * Called by the templates, which render the page themselves.
+	 * The page renders as a signed-out reader sees it, so it is the same for
+	 * every reader and safe for a page cache in front of WordPress to store:
+	 * signing in can't change it, as Newspack's block visibility rules
+	 * otherwise would. The not-found template returns rather than exiting, so
+	 * the reader is restored either way.
 	 */
-	public static function mark_not_found(): void {
-		self::$is_not_found = true;
-	}
-
-	/**
-	 * Render a lite single page and, when the request allows, store it in the page cache.
-	 *
-	 * The page renders as a signed-out reader sees it whether or not this
-	 * visit stores it, so signing in can't change it, as Newspack's block
-	 * visibility rules otherwise would, and a reader signed in without a
-	 * session cookie can't store their own view. The not-found template returns
-	 * rather than exiting, so the reader is restored either way.
-	 *
-	 * @param string $cache_key Transient key from get_page_cache_key(), or an empty string to store nothing.
-	 * @return string The page HTML.
-	 */
-	public static function cache_single_page( string $cache_key ): string {
-		$reader_id          = get_current_user_id();
-		$was_not_found      = self::$is_not_found;
-		self::$is_not_found = false;
+	public static function render_single_page() {
+		$reader_id = get_current_user_id();
 		wp_set_current_user( 0 );
-
-		$is_not_found = true;
 
 		++self::$render_depth;
 
-		ob_start();
 		try {
 			self::include_single_template();
-			$is_not_found = self::$is_not_found;
 		} finally {
-			$output             = ob_get_clean();
-			self::$is_not_found = $was_not_found;
 			--self::$render_depth;
 			wp_set_current_user( $reader_id );
 		}
-
-		if ( '' !== $cache_key && ! $is_not_found && self::can_fill_page_cache() ) {
-			set_transient( $cache_key, $output, 15 * MINUTE_IN_SECONDS );
-		}
-
-		return $output;
 	}
 
 	/**
 	 * Include the lite single template.
 	 *
-	 * Kept out of cache_single_page() so the template's variables can't
+	 * Kept out of render_single_page() so the template's variables can't
 	 * overwrite that method's own, such as the reader it restores.
 	 */
 	private static function include_single_template() {
@@ -1338,100 +1394,30 @@ class Lite_Site {
 	}
 
 	/**
-	 * Render the lite archive page.
+	 * Print the lite archive page.
 	 *
-	 * The render is counted, and the not-found flag fenced, the way
-	 * cache_single_page() does both for a single page. Without the count an
-	 * after-footer callback rendering a missing lite page would hand its 404
-	 * and its no-store headers to an archive that rendered perfectly well.
-	 * Without the fence a missing archive nested inside a single render would
-	 * leave the flag set, and the article around it would go unstored though
-	 * it rendered fine. The archive itself is not stored: the page cache holds
-	 * single pages only.
-	 *
-	 * @return string The page HTML.
+	 * The render is counted the way render_single_page() counts a single
+	 * page, so an after-footer callback rendering a missing lite page can't
+	 * hand its 404 and its no-store headers to an archive that rendered fine.
 	 */
-	public static function render_archive_page(): string {
-		$was_not_found      = self::$is_not_found;
-		self::$is_not_found = false;
-
+	public static function render_archive_page() {
 		++self::$render_depth;
 
-		ob_start();
 		try {
 			self::include_archive_template();
 		} finally {
-			$output             = ob_get_clean();
-			self::$is_not_found = $was_not_found;
 			--self::$render_depth;
 		}
-
-		return $output;
 	}
 
 	/**
 	 * Include the lite archive template.
 	 *
 	 * Kept out of render_archive_page() so the template's variables can't
-	 * overwrite that method's own, such as the markup it returns.
+	 * overwrite that method's own.
 	 */
 	private static function include_archive_template() {
 		include NEWSPACK_LITE_SITE_PLUGIN_DIR . 'templates/archive.php';
-	}
-
-	/**
-	 * Whether the current request's render may be stored for every reader.
-	 *
-	 * The page cache keys on the path alone, so a render shaped by anything
-	 * else in the request would reach every reader after it. A request fills
-	 * it only when it's a GET or HEAD sent to the site's own host, with no
-	 * query in the URL it requested and none of the cookies Batcache skips a
-	 * request for. Other cookies and request headers aren't read.
-	 *
-	 * @return bool
-	 */
-	private static function can_fill_page_cache(): bool {
-		// A form's posted fields reach the page through $_REQUEST, as query
-		// parameters do.
-		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) : '';
-		if ( ! in_array( $method, [ 'GET', 'HEAD' ], true ) ) {
-			return false;
-		}
-
-		// Code that prints the requested URL takes its host from the request,
-		// which WordPress doesn't check against the site's. Browsers send the
-		// host in lowercase, with the port only when it isn't the scheme's
-		// default.
-		$home         = wp_parse_url( home_url() );
-		$default_port = 'https' === ( $home['scheme'] ?? '' ) ? 443 : 80;
-		$home_port    = isset( $home['port'] ) && $default_port !== $home['port'] ? ':' . $home['port'] : '';
-		$home_host    = strtolower( ( $home['host'] ?? '' ) . $home_port );
-		if ( ! isset( $_SERVER['HTTP_HOST'] ) || $home_host !== $_SERVER['HTTP_HOST'] ) {
-			return false;
-		}
-
-		// The query the visitor sent, which code that prints the requested URL
-		// carries even when it holds no parameters. Read from the request URI,
-		// since a server rewrite can add a query string of its own.
-		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only checked for a "?".
-		$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '';
-		if ( false !== strpos( $request_uri, '?' ) ) {
-			return false;
-		}
-
-		// Batcache skips a request carrying a cookie with one of these
-		// prefixes: they mark a visitor whose pages can differ, such as a
-		// session or an access bypass. The cookie WordPress sets to test
-		// cookie support does not.
-		// phpcs:ignore WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE -- Reads cookie names only.
-		foreach ( array_keys( $_COOKIE ) as $name ) {
-			// phpcs:ignore WordPress.WP.CapitalPDangit.MisspelledInText -- A cookie name prefix.
-			if ( 'wordpress_test_cookie' !== $name && preg_match( '/^(?:wp|wordpress|comment_author)/', (string) $name ) ) {
-				return false;
-			}
-		}
-
-		return true;
 	}
 
 	/**
@@ -1451,21 +1437,18 @@ class Lite_Site {
 	}
 
 	/**
-	 * Clear the cached page and post lookup at each lite path a post was
-	 * published at, before or after a save, and at those of the published
-	 * pages below it when the save moves it.
+	 * Clear the post lookup at each lite path a post was published at,
+	 * before or after a save, and at those of the published pages below it
+	 * when the save moves it.
 	 *
-	 * A path the post left, by moving or being unpublished, would otherwise
-	 * go on serving it from the page cache for minutes, and from the lookup
-	 * for hours after a move. A path it takes could hold a lookup that found
-	 * no post there, such as a signed-out visit while it was scheduled, and
-	 * the post would show as not found until that entry expired.
+	 * A path the post left by moving would otherwise go on resolving to it
+	 * for hours. A path it takes could hold a lookup that found no post
+	 * there, such as a signed-out visit while it was scheduled, and the post
+	 * would show as not found until that entry expired.
 	 *
 	 * Where permalinks include %category%, renaming a category moves its
-	 * posts without saving them, and the pages cached at their old paths are
-	 * left to expire: clearing them would mean reading every post in the
-	 * category. The lookup there needs no clearing, since WordPress finds a
-	 * post by its slug whatever category the path names.
+	 * posts without saving them. The lookup needs no clearing there, since
+	 * WordPress finds a post by its slug whatever category the path names.
 	 *
 	 * @param int          $post_id     The saved post ID.
 	 * @param WP_Post|null $post        The saved post.
@@ -1495,12 +1478,13 @@ class Lite_Site {
 	}
 
 	/**
-	 * Clear the cached page and post lookup at the lite path of a published
-	 * post about to be permanently deleted, and at those of the published
-	 * pages below it, which move up to its parent.
+	 * Clear the post lookup at the lite path of a published post about to
+	 * be permanently deleted, and at those of the published pages below it,
+	 * which move up to its parent.
 	 *
-	 * Deleting saves nothing, so invalidate_post_caches() never runs, and
-	 * the page cache would go on serving the post for minutes.
+	 * Deleting saves nothing, so invalidate_post_caches() never runs, and a
+	 * page that moved up could show as not found at its new path until a
+	 * lookup cached there expired.
 	 *
 	 * @param int $post_id The ID of the post about to be deleted.
 	 */
@@ -1598,17 +1582,13 @@ class Lite_Site {
 	}
 
 	/**
-	 * Clear the cached page and post lookup at each of a set of lite paths.
+	 * Clear the post lookup at each of a set of lite paths.
 	 *
 	 * @param string[] $paths Lite paths, as resolve_post() receives them.
 	 */
 	private static function clear_lite_path_caches( array $paths ) {
 		foreach ( array_unique( $paths ) as $path ) {
 			wp_cache_delete( self::get_post_lookup_cache_key( $path ), 'newspack_lite_site' );
-			// Keyed from the path below the home URL, the shape of the path
-			// WordPress routes, so it matches whether or not the request URI
-			// carries a subdirectory's path.
-			delete_transient( self::get_page_cache_key( self::get_url_base() . '/' . $path ) );
 		}
 	}
 
@@ -1625,81 +1605,6 @@ class Lite_Site {
 	}
 
 	/**
-	 * Build the transient key for the lite single page the current request is for.
-	 *
-	 * @return string The transient key, or an empty string when WordPress routed no path for the request.
-	 */
-	public static function get_request_page_cache_key(): string {
-		global $wp;
-
-		// The path WordPress routed, below the home URL and as received: the
-		// string the lite rule reads `lite_path` from, so the key follows the
-		// page that renders. Sanitizing it would drop characters and could give
-		// two different pages one key.
-		$routed_path = isset( $wp->request ) ? (string) $wp->request : '';
-
-		// With no routed path every such request would share one key, so they
-		// get none and their pages aren't cached.
-		return '' === $routed_path ? '' : self::get_page_cache_key( $routed_path );
-	}
-
-	/**
-	 * Build the transient key that caches a lite single page.
-	 *
-	 * Keyed on the path and the current page cache generation, so a settings
-	 * save leaves every page cached before it unreachable; see
-	 * rotate_page_cache_generation(). Nothing else enters the key, so
-	 * cache-busting query strings can't mint unbounded transients. A page can
-	 * still read the query string, so a request carrying one doesn't fill the
-	 * cache; see can_fill_page_cache().
-	 * The path otherwise stays as WordPress routes it, so two paths that can
-	 * render different pages never share a key: it's cut only at the first
-	 * `?`, and only the letter case of its percent-encoding is normalized,
-	 * because WordPress links slugs with lowercase escapes while a browser
-	 * sends uppercase ones for a URL typed or pasted in Unicode.
-	 *
-	 * @param string $path A path below the home URL, with or without a query string.
-	 * @return string The transient key.
-	 */
-	public static function get_page_cache_key( string $path ): string {
-		$path = self::lowercase_percent_escapes( explode( '?', $path, 2 )[0] );
-		return 'nls_page_' . md5( self::get_page_cache_generation() . '|' . trim( $path, '/' ) );
-	}
-
-	/**
-	 * The generation the lite page cache keys are built from.
-	 *
-	 * Read from the option on each call rather than kept for the request, so
-	 * a key built after a rotation uses the generation the rotation set.
-	 *
-	 * @return string The current generation, or an empty string before the first rotation.
-	 */
-	private static function get_page_cache_generation(): string {
-		return (string) get_option( Lite_Site_Settings::PAGE_CACHE_GENERATION_OPTION_NAME, '' );
-	}
-
-	/**
-	 * Drop every cached lite page, by moving the page cache keys to a
-	 * generation that has not been used before.
-	 *
-	 * The keys are built from the path, no index of them is kept, and a
-	 * persistent object cache offers no way to list transients, so a save has
-	 * nothing it could find and delete. Moving the generation leaves the pages
-	 * cached before it unreachable, to expire on their own.
-	 *
-	 * A fresh token, not a fingerprint of the settings: were the keys derived
-	 * from the settings, settings put back to a value they held before would
-	 * bring back the keys used under it, and the pages cached at them. Saving
-	 * a post clears the key in use at the time and no other, so a page brought
-	 * back that way could be one the post has moved on from, or one for an
-	 * article withdrawn in between. One generation is live at a time, so the
-	 * page cached at a path is the one clear_lite_path_caches() reaches.
-	 */
-	public static function rotate_page_cache_generation() {
-		update_option( Lite_Site_Settings::PAGE_CACHE_GENERATION_OPTION_NAME, wp_generate_password( 12, false ), true );
-	}
-
-	/**
 	 * Build the object cache key for the post lookup of a lite path.
 	 *
 	 * @param string $path Lite path, as resolve_post() receives it.
@@ -1713,7 +1618,7 @@ class Lite_Site {
 		// saving clears, but not decoded: misses are cached too, and a decoded
 		// key would let a variant that finds nothing, like `my%2Dpost`, cache
 		// a miss for `my-post`.
-		return 'nls_post_' . md5( self::lowercase_percent_escapes( trim( $path, '/' ) ) );
+		return 'newspack_lite_site_post_' . md5( self::lowercase_percent_escapes( trim( $path, '/' ) ) );
 	}
 
 	/**
@@ -1798,9 +1703,9 @@ class Lite_Site {
 		}
 
 		// Lite pages render raw post content with no password form, so a
-		// protected post must not resolve at all. The rendered page is cached
-		// for every reader, so this can't depend on the visitor's password
-		// cookie, as post_password_required() does.
+		// protected post must not resolve at all. The page is the same for
+		// every reader, so a page cache can store it, and this can't depend on
+		// the visitor's password cookie, as post_password_required() does.
 		if ( '' !== $post->post_password ) {
 			return null;
 		}
@@ -1813,8 +1718,9 @@ class Lite_Site {
 	 *
 	 * Only for the notice that stands in for a protected post's page. The
 	 * post it returns must never have its content rendered: a lite page is
-	 * cached and served to every reader, so there is nothing to check a
-	 * password against, which is why resolve_post() refuses these outright.
+	 * the same for every reader and has no password form, so there is nothing
+	 * to check a password against, which is why resolve_post() refuses these
+	 * outright.
 	 *
 	 * A post the filters leave out is not returned, so an excluded post is
 	 * still absent rather than announced.
@@ -2659,22 +2565,13 @@ class Lite_Site {
 	 *
 	 * Scoping the script's selector cannot fix that: a class is not
 	 * provenance. Clearing these names before any pass adds them is what makes
-	 * a placeholder on the page one this plugin built.
-	 *
-	 * @param string $html Post content.
-	 * @return string Content with the reserved classes cleared.
-	 */
-	public static function sanitize_fragment( string $html ): string {
-		return wp_kses_post( self::strip_reserved_classes( $html ) );
-	}
-
-	/**
-	 * Remove this plugin's own control classes from incoming content.
+	 * a placeholder on the page one this plugin built. The templates escape
+	 * the result with wp_kses_post() as they print it.
 	 *
 	 * @param string $html HTML to clean.
 	 * @return string The HTML, with this plugin's control classes gone.
 	 */
-	private static function strip_reserved_classes( string $html ): string {
+	public static function strip_reserved_classes( string $html ): string {
 		// Gate on something that cannot be written any other way. A class
 		// VALUE can spell a reserved name with character references, as
 		// lite&#45;image-placeholder, which kses later decodes back into the
