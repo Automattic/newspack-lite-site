@@ -2245,7 +2245,7 @@ class Lite_Site {
 		// Remove HTML comments. The single-token `.` with the `s` modifier stays
 		// linear on an unclosed `<!--`, where alternation-based patterns
 		// backtrack catastrophically and preg_replace returns null.
-		$content = self::or_original( preg_replace( '/<!--.*?-->/s', '', $content ), $content );
+		$content = self::or_original( preg_replace( '/<!--.*?--!?>/s', '', $content ), $content );
 
 		// Remove script and style tags along with their contents. wp_kses would
 		// strip the tags but leave raw CSS/JS behind as text. This runs before
@@ -2254,8 +2254,8 @@ class Lite_Site {
 		$content = self::or_original( preg_replace( '/<script.*?>.*?<\/script>/is', '', $content ), $content );
 		$content = self::or_original( preg_replace( '/<style.*?>.*?<\/style>/is', '', $content ), $content );
 
-		// The passes that remove markup all run before strip_reserved_classes(),
-		// since taking a tag out can join up the text on either side of it.
+		// First, because an unfinished tag would run on to the next `>` in the
+		// passes below, and take the copy in between with it.
 		$content = self::remove_unfinished_markup( $content );
 
 		$content = self::unwrap_atomic_elements( $content );
@@ -2364,9 +2364,11 @@ class Lite_Site {
 		 * own script relies on, such as data attributes. It runs just before
 		 * wp_kses(), after scripts and styles are removed and figures holding
 		 * an image are turned into placeholders, so additions can't bring
-		 * those back. The single template still passes the result through
-		 * wp_kses_post(), which bounds what reaches a lite single page; other
-		 * callers of clean_content() get exactly this list.
+		 * those back. Nor can they keep noscript, svg, math, template or
+		 * plaintext, which are unwrapped first because they can cost the
+		 * reader the rest of the article. The single template still passes the
+		 * result through wp_kses_post(), which bounds what reaches a lite
+		 * single page; other callers of clean_content() get exactly this list.
 		 *
 		 * @param array $allowed_html Allowed elements and their attributes, in wp_kses() form.
 		 */
@@ -2633,23 +2635,36 @@ class Lite_Site {
 	 * one: wptexturize() curls the closing quote of any attribute with a `>` in
 	 * it, so a link titled "Snow > rain" arrives here without its closing quote.
 	 *
-	 * A quoted value with a `<` in it counts as unfinished, because the likelier
-	 * reading is a missing quote that has run into the next tag.
+	 * A quoted value that seems to hold a tag counts as unfinished, because the
+	 * likelier reading is a missing quote that has run into the next tag.
+	 *
+	 * No `<` is left directly before a tag, so that a later pass that removes
+	 * the tag cannot join the `<` to the text after it and build a new one.
 	 *
 	 * @param string $html Post content.
 	 * @return string Content in which every tag ends.
 	 */
 	private static function remove_unfinished_markup( string $html ): string {
-		// Complete comments are already gone, so any opener left has no end.
-		$html = str_replace( '<!--', '', $html );
+		// Quotes only mark out a value straight after an `=`. Elsewhere, as in
+		// an unquoted value, they are ordinary characters.
+		$finished_tag = '<\/?[a-z](?:[^<>=]++'
+			. '|=\s*+"(?:[^"<]++|<(?![a-z\/!]))*+"'
+			. '|=\s*+\'(?:[^\'<]++|<(?![a-z\/!]))*+\''
+			. '|=(?!\s*+["\']))*+>';
+
+		// Finished tags are matched only to be skipped, so whatever the other
+		// alternatives match is unfinished: a comment, a tag, or a stray `<`.
+		$pattern = '/' . $finished_tag . '(*SKIP)(*FAIL)|<!--|<\/?[a-z][^<>]*+>?|<(?:\/|\?|!-?)?(?=<)/i';
 
 		return self::or_original(
 			preg_replace_callback(
-				'/<\/?[a-z](?:[^<>=]++|=\s*+"[^"<]*+"|=\s*+\'[^\'<]*+\'|=(?!\s*+["\']))*+>(*SKIP)(*FAIL)|<\/?[a-z][^<>]*+>?/i',
+				$pattern,
 				static function ( array $matches ): string {
-					// With no attributes it is more likely a less-than sign
-					// that belongs to the copy.
-					return str_contains( $matches[0], '=' ) ? '' : '&lt;' . substr( $matches[0], 1 );
+					// Without a quoted value it is more likely a less-than
+					// sign that belongs to the copy.
+					$is_markup = '<!--' === $matches[0] || preg_match( '/=\s*["\']/', $matches[0] );
+
+					return $is_markup ? '' : '&lt;' . substr( $matches[0], 1 );
 				},
 				$html
 			),
@@ -3156,9 +3171,7 @@ class Lite_Site {
 
 		// IMG_TAG_PATTERN stops at the first '>', so a '>' inside a quoted
 		// attribute hands the parser a truncated tag it cannot read. Give the
-		// match back and let wp_kses() remove it, as it did before this pass
-		// existed. The outcome is the same either way; acting on half a tag is
-		// what this avoids.
+		// match back for wp_kses(), which sees the whole tag, to remove.
 		if ( ! $image['found'] ) {
 			return $matches[0];
 		}

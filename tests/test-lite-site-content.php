@@ -630,12 +630,8 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * IMG_TAG_PATTERN stops at the first ">", so a ">" inside a quoted
-	 * attribute truncates the match.
-	 *
-	 * The outcome is the same whether the callback deletes the match or hands
-	 * it back, since wp_kses() removes it either way; this pins the outcome,
-	 * not the branch that produces it.
+	 * A ">" inside a quoted attribute makes wptexturize() break the tag. The
+	 * image is lost, and the copy after it is not.
 	 */
 	public function test_clean_content_hands_back_a_tag_it_cannot_parse() {
 		$content = Lite_Site::clean_content(
@@ -677,6 +673,7 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 			'unclosed comment'               => [ '<p>Lead.</p><!-- A note' ],
 			'unbalanced svg'                 => [ '<p>Lead.</p><svg><g></svg>' ],
 			'unclosed template'              => [ '<p>Lead.</p><template>' ],
+			'tag that hides another tag'     => [ '<p>Lead.</p><<svg>noscript>' ],
 		];
 	}
 
@@ -707,8 +704,35 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 			'single-quoted attribute'    => [ "<p><a href='https://some-other-domain.test/plan' title='The \"big\" plan'>The plan</a></p>", 'https://some-other-domain.test/plan' ],
 			'unquoted attribute'         => [ '<p><a href=https://some-other-domain.test/plan>The plan</a></p>', 'https://some-other-domain.test/plan' ],
 			'less-than sign in copy'     => [ '<p>Turnout was <half of what it was in May.</p><p>Later.</p>', 'half of what it was in May.' ],
+			'less-than and equals signs' => [ '<p>If x <y and y = 3 then go.</p>', 'y and y = 3 then go.' ],
+			'image with "<" in its alt'  => [ '<p><img src="https://some-other-domain.test/a.jpg" alt="Turnout < 50%"></p>', 'lite-image-placeholder' ],
+			'image with "<5" in its alt' => [ '<p><img src="https://some-other-domain.test/a.jpg" alt="Cars <20 mph"></p>', 'lite-image-placeholder' ],
 			'nested inline markup'       => [ '<p><strong><em>Bold</em></strong> words</p>', '<strong><em>Bold</em></strong> words' ],
 		];
+	}
+
+	/**
+	 * Removing a tag cannot build a new one out of the text around it. Here that
+	 * would be a <textarea>, which would hide the reserved class from the pass
+	 * that clears it.
+	 */
+	public function test_clean_content_does_not_build_a_tag_by_removing_one() {
+		$content = Lite_Site::clean_content(
+			'<<svg>textarea><span class="lite&#45;image-placeholder" data-src="https://some-other-domain.test/a.jpg">Tap</span></textarea><p>The road reopened.</p>'
+		);
+
+		$this->assertStringNotContainsString( 'lite-image-placeholder', $content, 'A reserved class does not survive.' );
+		$this->assertStringContainsString( 'The road reopened.', $content, 'Later copy survives.' );
+	}
+
+	/**
+	 * Browsers also end a comment at "--!>", so its text stays hidden.
+	 */
+	public function test_clean_content_removes_a_comment_closed_with_an_exclamation_mark() {
+		$content = Lite_Site::clean_content( '<p>Lead.</p><!-- A note --!><p>The road reopened.</p>' );
+
+		$this->assertStringNotContainsString( 'A note', $content, 'The comment stays hidden.' );
+		$this->assertStringContainsString( 'The road reopened.', $content, 'Later copy survives.' );
 	}
 
 	/**
