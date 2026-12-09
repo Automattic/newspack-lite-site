@@ -367,7 +367,10 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 	public function test_clean_content_keeps_alt_text_containing_an_apostrophe() {
 		$content = Lite_Site::clean_content( '<img src="https://some-other-domain.test/a.jpg" alt="Mayor\'s address to the council">' );
 
-		$this->assertStringContainsString( 'Mayor&#039;s address to the council', $content, 'The alt text is not truncated at the apostrophe.' );
+		// WordPress versions differ in how they encode the apostrophe.
+		$decoded = html_entity_decode( $content, ENT_QUOTES | ENT_HTML5 );
+
+		$this->assertStringContainsString( 'data-alt="Mayor\'s address to the council"', $decoded, 'The alt text is not truncated at the apostrophe.' );
 	}
 
 	/**
@@ -627,20 +630,124 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 	}
 
 	/**
-	 * IMG_TAG_PATTERN stops at the first ">", so a ">" inside a quoted
-	 * attribute truncates the match.
-	 *
-	 * The outcome is the same whether the callback deletes the match or hands
-	 * it back, since wp_kses() removes it either way; this pins the outcome,
-	 * not the branch that produces it.
+	 * A ">" inside a quoted attribute makes wptexturize() break the tag. The
+	 * image is lost, and the copy after it is not.
 	 */
-	public function test_clean_content_hands_back_a_tag_it_cannot_parse() {
+	public function test_clean_content_keeps_copy_after_an_image_it_cannot_parse() {
 		$content = Lite_Site::clean_content(
 			'<p>Lead.</p><img src="https://some-other-domain.test/a.jpg" alt="Snowfall > 12 inches"><p>The road reopened.</p>'
 		);
 
 		$this->assertStringNotContainsString( 'lite-image-placeholder', $content, 'Half a tag is not turned into a placeholder.' );
 		$this->assertStringContainsString( 'Lead.', $content, 'Earlier copy survives.' );
+		$this->assertStringContainsString( 'The road reopened.', $content, 'Later copy survives.' );
+	}
+
+	/**
+	 * Markup that is broken, or that wptexturize() breaks, costs the reader that
+	 * tag and not the rest of the article. The second check matches how
+	 * templates/single.php prints the content.
+	 *
+	 * @dataProvider data_unreadable_markup
+	 *
+	 * @param string $markup Markup placed before the paragraph that has to survive.
+	 */
+	public function test_clean_content_keeps_copy_after_unreadable_markup( $markup ) {
+		$content = Lite_Site::clean_content( $markup . '<p>The road reopened.</p>' );
+
+		$this->assertStringContainsString( 'The road reopened.', $content, 'Later copy survives.' );
+		$this->assertStringContainsString( 'The road reopened.', wp_kses_post( $content ), 'Later copy reaches the page.' );
+	}
+
+	/**
+	 * Data provider for test_clean_content_keeps_copy_after_unreadable_markup().
+	 *
+	 * @return array[]
+	 */
+	public function data_unreadable_markup() {
+		return [
+			'link with ">" in its title'     => [ '<p>Lead <a href="https://some-other-domain.test/" title="Snow > rain">link</a>.</p>' ],
+			'container with ">" in its data' => [ '<div data-note="Snow > rain">Lead.</div>' ],
+			'link missing a closing quote'   => [ '<p>Lead <a href="https://some-other-domain.test/>link</a>.</p>' ],
+			'unclosed noscript'              => [ '<p>Lead.</p><noscript>' ],
+			'unclosed comment'               => [ '<p>Lead.</p><!-- A note' ],
+			'unbalanced svg'                 => [ '<p>Lead.</p><svg><g></svg>' ],
+			'unclosed template'              => [ '<p>Lead.</p><template>' ],
+			'tag that hides another tag'     => [ '<p>Lead.</p><<svg>noscript>' ],
+		];
+	}
+
+	/**
+	 * Cleaning up broken markup leaves markup that only looks unusual alone.
+	 *
+	 * @dataProvider data_readable_markup
+	 *
+	 * @param string $markup   Markup to clean.
+	 * @param string $expected Text or markup that has to survive.
+	 */
+	public function test_clean_content_leaves_readable_markup_alone( $markup, $expected ) {
+		// Only the cleaning is under test, not what wptexturize() does first.
+		remove_filter( 'newspack_lite_site_post_content', 'wptexturize' );
+		$content = Lite_Site::clean_content( $markup );
+
+		$this->assertStringContainsString( $expected, $content );
+	}
+
+	/**
+	 * Data provider for test_clean_content_leaves_readable_markup_alone().
+	 *
+	 * @return array[]
+	 */
+	public function data_readable_markup() {
+		return [
+			'apostrophe in an attribute' => [ '<p><a href="https://some-other-domain.test/plan" title="Mayor\'s plan">The plan</a></p>', 'https://some-other-domain.test/plan' ],
+			'single-quoted attribute'    => [ "<p><a href='https://some-other-domain.test/plan' title='The \"big\" plan'>The plan</a></p>", 'https://some-other-domain.test/plan' ],
+			'unquoted attribute'         => [ '<p><a href=https://some-other-domain.test/plan>The plan</a></p>', 'https://some-other-domain.test/plan' ],
+			'less-than sign in copy'     => [ '<p>Turnout was <half of what it was in May.</p><p>Later.</p>', 'half of what it was in May.' ],
+			'less-than and equals signs' => [ '<p>If x <y and y = 3 then go.</p>', 'y and y = 3 then go.' ],
+			'"</" before a number'       => [ '<p>I </3 you and more.</p>', '/3 you and more.' ],
+			'image with "<" in its alt'  => [ '<p><img src="https://some-other-domain.test/a.jpg" alt="Turnout < 50%"></p>', 'lite-image-placeholder' ],
+			'image with "<5" in its alt' => [ '<p><img src="https://some-other-domain.test/a.jpg" alt="Cars <20 mph"></p>', 'lite-image-placeholder' ],
+			'nested inline markup'       => [ '<p><strong><em>Bold</em></strong> words</p>', '<strong><em>Bold</em></strong> words' ],
+		];
+	}
+
+	/**
+	 * Removing a tag cannot build new markup out of the text around it, which
+	 * would hide the reserved class from the pass that clears it.
+	 *
+	 * @dataProvider data_spliced_markup
+	 *
+	 * @param string $start Markup that would hide the span if its inner tag were removed.
+	 */
+	public function test_clean_content_does_not_build_markup_by_removing_a_tag( $start ) {
+		$content = Lite_Site::clean_content(
+			$start . '<span class="lite&#45;image-placeholder" data-src="https://some-other-domain.test/a.jpg">Tap</span></textarea><p>The road reopened.</p>'
+		);
+
+		$this->assertStringNotContainsString( 'lite-image-placeholder', $content, 'A reserved class does not survive.' );
+		$this->assertStringContainsString( 'The road reopened.', $content, 'Later copy survives.' );
+	}
+
+	/**
+	 * Data provider for test_clean_content_does_not_build_markup_by_removing_a_tag().
+	 *
+	 * @return array[]
+	 */
+	public function data_spliced_markup() {
+		return [
+			'textarea' => [ '<<svg>textarea>' ],
+			'comment'  => [ '</3<svg>' ],
+		];
+	}
+
+	/**
+	 * Browsers also end a comment at "--!>", so its text stays hidden.
+	 */
+	public function test_clean_content_removes_a_comment_closed_with_an_exclamation_mark() {
+		$content = Lite_Site::clean_content( '<p>Lead.</p><!-- A note --!><p>The road reopened.</p>' );
+
+		$this->assertStringNotContainsString( 'A note', $content, 'The comment stays hidden.' );
 		$this->assertStringContainsString( 'The road reopened.', $content, 'Later copy survives.' );
 	}
 
@@ -1524,18 +1631,20 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 			substr_count( $content, 'lite-image-placeholder' ),
 			'Both photographs are offered.'
 		);
+		// Attribute order differs between WordPress versions, so these match within
+		// one tag in any order.
 		$this->assertMatchesRegularExpression(
-			'/data-src="https:\/\/some-other-domain\.test\/one\.jpg"[^>]*data-alt="First photo"[^>]*>/',
+			'/<span(?=[^>]*data-src="https:\/\/some-other-domain\.test\/one\.jpg")[^>]*data-alt="First photo"/',
 			$content,
 			'The image from the unclosed figure keeps its description.'
 		);
 		$this->assertDoesNotMatchRegularExpression(
-			'/data-src="https:\/\/some-other-domain\.test\/one\.jpg"[^>]*data-caption=/',
+			'/<span(?=[^>]*data-src="https:\/\/some-other-domain\.test\/one\.jpg")[^>]*data-caption=/',
 			$content,
 			'And it is not given the other figure\'s caption.'
 		);
 		$this->assertMatchesRegularExpression(
-			'/data-src="https:\/\/some-other-domain\.test\/two\.jpg"[^>]*data-caption="The second caption"/',
+			'/<span(?=[^>]*data-src="https:\/\/some-other-domain\.test\/two\.jpg")[^>]*data-caption="The second caption"/',
 			$content,
 			'The caption stays with the image from its own figure.'
 		);
@@ -1561,12 +1670,12 @@ class Test_Lite_Site_Content extends Lite_Site_TestCase {
 			'Each image in the gallery gets its own placeholder.'
 		);
 		$this->assertMatchesRegularExpression(
-			'/g1\.jpg"[^>]*data-caption="First caption"/',
+			'/<span(?=[^>]*g1\.jpg")[^>]*data-caption="First caption"/',
 			$content,
 			'The first image keeps the first caption.'
 		);
 		$this->assertMatchesRegularExpression(
-			'/g2\.jpg"[^>]*data-caption="Second caption"/',
+			'/<span(?=[^>]*g2\.jpg")[^>]*data-caption="Second caption"/',
 			$content,
 			'And the second keeps the second.'
 		);
