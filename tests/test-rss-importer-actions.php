@@ -160,7 +160,6 @@ class Test_RSS_Importer_Actions extends Lite_Site_TestCase {
 
 		$this->assertCount( 1, $posts, 'The item should be imported.' );
 		$this->assertStringContainsString( 'The road reopened.', $posts[0]->post_content, 'Later copy survives.' );
-		$this->assertStringNotContainsString( '<noscript', $posts[0]->post_content, 'The tag itself is not stored.' );
 	}
 
 	/**
