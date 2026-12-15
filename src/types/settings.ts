@@ -21,6 +21,7 @@ export interface SiteSettings {
 	primary_color: string;
 	font_import_url: string;
 	font_body: string;
+	font_heading: string;
 }
 
 /**
@@ -83,5 +84,6 @@ export interface SettingsSection {
  */
 export interface PanelProps {
 	settings: SiteSettings | null;
+	savedSettings: SiteSettings | null;
 	onChange: ( partial: Partial< SiteSettings > ) => void;
 }

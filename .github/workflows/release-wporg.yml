@@ -1,0 +1,115 @@
+name: Deploy to WordPress.org
+
+# Publishes the latest stable release to the WordPress.org plugin repository:
+# the built plugin to trunk and tags/<version>, and the listing images in
+# .wordpress-org/ to the SVN assets directory.
+#
+# Runs after every stable release (called from release.yml), and by hand from
+# the Actions tab when a release did not reach WordPress.org or the listing
+# images changed between releases. A manual run can be a dry run, which builds
+# everything and prints what would change without committing.
+#
+# The plugin files always come from the latest stable tag, whichever branch a
+# manual run is started from. The deploy script and the listing images come
+# from the branch the run was started from, so a manual run from `trunk`
+# publishes trunk's images without waiting for a release.
+
+on:
+  workflow_call:
+    secrets:
+      WP_ORG_USERNAME:
+        required: true
+      WP_ORG_PASSWORD:
+        required: true
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: 'Build and show the pending changes without committing to WordPress.org.'
+        type: boolean
+        default: false
+
+jobs:
+  deploy:
+    name: Deploy to WordPress.org
+    runs-on: ubuntu-latest
+    # Reads the repository and pushes to SVN; it never writes to GitHub.
+    permissions:
+      contents: read
+    # Two runs checking out and committing to the same SVN repository would race.
+    concurrency:
+      group: release-wporg
+      cancel-in-progress: false
+    env:
+      PLUGIN_SLUG: newspack-lite-site
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Keep the deploy script and listing images from this ref
+        # The next step moves the working tree to the release tag, which may
+        # predate the deploy script or carry older images. Copies outside the
+        # checkout also stay out of the release archive.
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/wporg"
+          cp .github/scripts/release-wporg.sh "$RUNNER_TEMP/wporg/"
+          if [ -d .wordpress-org ]; then
+            cp -R .wordpress-org "$RUNNER_TEMP/wporg/assets"
+          else
+            mkdir "$RUNNER_TEMP/wporg/assets"
+          fi
+
+      - name: Check out the latest stable release
+        # The commit that triggers a release never carries the released
+        # version: semantic-release commits the version bump afterwards and
+        # tags that commit. Building the trigger commit would publish the
+        # previous version's files under the new version number, so build the
+        # tag instead.
+        id: release
+        run: |
+          set -euo pipefail
+          tag=$( git tag --list 'v*' --sort=-v:refname | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | head -n 1 )
+          if [ -z "$tag" ]; then
+            echo "::error::No stable release tag found."
+            exit 1
+          fi
+          git checkout --detach "$tag"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          echo "::notice::Deploying $tag."
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer
+
+      - name: Install PHP packages
+        run: composer install --no-dev --no-scripts
+
+      - name: Install NPM dependencies
+        run: npm ci
+
+      - name: Build release artifacts
+        run: npm run build && npm run release:archive
+
+      - name: Install Subversion
+        # ubuntu-latest no longer ships svn.
+        run: sudo apt-get update && sudo apt-get install -y subversion
+
+      - name: Deploy to WordPress.org
+        env:
+          WP_ORG_USERNAME: ${{ secrets.WP_ORG_USERNAME }}
+          WP_ORG_PASSWORD: ${{ secrets.WP_ORG_PASSWORD }}
+          WP_ORG_PLUGIN_SLUG: ${{ env.PLUGIN_SLUG }}
+          WP_ORG_PLUGIN_VERSION: ${{ steps.release.outputs.version }}
+          WP_ORG_ASSETS_DIR: ${{ runner.temp }}/wporg/assets
+          WP_ORG_DRY_RUN: ${{ inputs.dry-run || false }}
+        run: bash "$RUNNER_TEMP/wporg/release-wporg.sh"

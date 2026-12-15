@@ -21,6 +21,7 @@ defined( 'ABSPATH' ) || exit;
 	<title><?php esc_html_e( 'You\'re offline', 'newspack-lite-site' ); ?> - <?php bloginfo( 'name' ); ?></title>
 	<?php Lite_Site::print_font_stylesheet(); ?>
 	<?php require __DIR__ . '/lite-site-styles.php'; ?>
+	<?php Lite_Site::print_custom_css(); ?>
 </head>
 <body>
 	<header class="back">
@@ -39,7 +40,7 @@ defined( 'ABSPATH' ) || exit;
 		?>
 		<hr class="separator">
 		<footer class="site-footer">
-			<?php echo wp_kses_post( $newspack_lite_site_footer_html ); ?>
+			<?php echo Lite_Site::sanitize_fragment( $newspack_lite_site_footer_html ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- sanitize_fragment() strips this plugin's control classes and runs wp_kses_post(). ?>
 		</footer>
 	<?php endif; ?>
 

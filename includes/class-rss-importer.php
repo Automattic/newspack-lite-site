@@ -67,7 +67,7 @@ class RSS_Importer {
 	}
 
 	/**
-	 * Register REST API routes for the RSS Feed Import admin UI.
+	 * Register REST API routes for the RSS Feeds admin UI.
 	 */
 	public static function register_rest_routes() {
 		$namespace = 'newspack-lite-site/v1';
@@ -101,6 +101,40 @@ class RSS_Importer {
 							'required'          => true,
 							'sanitize_callback' => 'absint',
 						],
+						'status'    => [
+							'type'    => 'string',
+							'enum'    => [ 'active', 'paused' ],
+							'default' => 'active',
+						],
+					],
+				],
+			]
+		);
+
+		register_rest_route(
+			$namespace,
+			'/rss-feeds/(?P<id>[a-f0-9]{32})',
+			[
+				'methods'             => \WP_REST_Server::EDITABLE,
+				'callback'            => [ __CLASS__, 'rest_update_feed' ],
+				'permission_callback' => [ __CLASS__, 'check_admin_permission' ],
+				'args'                => [
+					'id'        => [
+						'type'              => 'string',
+						'required'          => true,
+						'sanitize_callback' => 'sanitize_key',
+					],
+					'interval'  => [
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_key',
+					],
+					'author_id' => [
+						'type'              => 'integer',
+						'sanitize_callback' => 'absint',
+					],
+					'status'    => [
+						'type' => 'string',
+						'enum' => [ 'active', 'paused' ],
 					],
 				],
 			]
@@ -122,7 +156,32 @@ class RSS_Importer {
 					'action' => [
 						'type'     => 'string',
 						'required' => true,
-						'enum'     => [ 'pause', 'resume', 'delete' ],
+						'enum'     => [ 'pause', 'resume', 'delete', 'import' ],
+					],
+				],
+			]
+		);
+
+		register_rest_route(
+			$namespace,
+			'/rss-feeds/delete',
+			[
+				'methods'             => \WP_REST_Server::CREATABLE,
+				'callback'            => [ __CLASS__, 'rest_delete_feeds' ],
+				'permission_callback' => [ __CLASS__, 'check_admin_permission' ],
+				'args'                => [
+					'ids' => [
+						'type'              => 'array',
+						'required'          => true,
+						'items'             => [
+							'type'    => 'string',
+							'pattern' => '^[a-f0-9]{32}$',
+						],
+						'minItems'          => 1,
+						'validate_callback' => 'rest_validate_request_arg',
+						'sanitize_callback' => static function ( $ids ) {
+							return array_values( array_unique( array_map( 'sanitize_key', wp_parse_list( $ids ) ) ) );
+						},
 					],
 				],
 			]
@@ -145,17 +204,34 @@ class RSS_Importer {
 		$author          = get_userdata( (int) ( $feed['author_id'] ?? 0 ) );
 
 		return [
-			'id'             => $feed_id,
-			'feed_url'       => $feed['feed_url'],
-			'interval'       => $feed['interval'],
-			'interval_label' => $interval_labels[ $feed['interval'] ] ?? $feed['interval'],
-			'author_id'      => (int) ( $feed['author_id'] ?? 0 ),
-			'author_name'    => $author ? $author->display_name : '',
-			'status'         => $feed['status'],
-			'last_run'       => $feed['last_run'],
-			'last_result'    => $feed['last_result'],
-			'next_run'       => $next_run ? $next_run : null,
+			'id'                 => $feed_id,
+			'feed_url'           => $feed['feed_url'],
+			'interval'           => $feed['interval'],
+			'interval_label'     => $interval_labels[ $feed['interval'] ] ?? $feed['interval'],
+			'author_id'          => (int) ( $feed['author_id'] ?? 0 ),
+			'author_name'        => $author ? $author->display_name : '',
+			'author_avatar_urls' => $author ? Post_Type::get_user_avatar_urls( $author->ID ) : [],
+			'status'             => $feed['status'],
+			'last_run'           => $feed['last_run'],
+			'last_result'        => $feed['last_result'],
+			'next_run'           => $next_run ? $next_run : null,
 		];
+	}
+
+	/**
+	 * Build the REST response containing the full list of RSS feeds.
+	 *
+	 * @param array $feeds RSS feeds keyed by feed ID.
+	 * @return \WP_REST_Response
+	 */
+	private static function rest_feeds_response( $feeds ) {
+		$data = [];
+
+		foreach ( $feeds as $feed_id => $feed ) {
+			$data[] = self::build_rest_feed( $feed_id, $feed );
+		}
+
+		return rest_ensure_response( $data );
 	}
 
 	/**
@@ -167,31 +243,26 @@ class RSS_Importer {
 	 * @return \WP_REST_Response
 	 */
 	public static function rest_get_feeds() {
-		$feeds = self::get_feeds();
-		$data  = [];
-
-		foreach ( $feeds as $feed_id => $feed ) {
-			$data[] = self::build_rest_feed( $feed_id, $feed );
-		}
-
-		return rest_ensure_response( $data );
+		return self::rest_feeds_response( self::get_feeds() );
 	}
 
 	/**
 	 * Register and schedule a new RSS feed.
 	 *
-	 * Validates the RSS feed URL, author, and import interval submitted by the admin UI,
-	 * persists the RSS feed configuration, schedules the first WP-Cron import event, and
-	 * returns the full refreshed RSS feeds list.
+	 * Validates the RSS feed URL, author, import interval and optional status submitted by the admin UI,
+	 * persists the RSS feed configuration, schedules the first WP-Cron import one interval from now unless the feed is
+	 * added paused, and returns the full refreshed RSS feeds list. Use the feed's import action to pull it in straight
+	 * away rather than waiting for that first run.
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
-	public static function rest_add_feed( $request ) {
+	public static function rest_add_feed( \WP_REST_Request $request ) {
 		$params    = $request->get_params();
 		$feed_url  = $params['feed_url'] ?? '';
 		$interval  = $params['interval'] ?? 'daily';
 		$author_id = $params['author_id'] ?? 0;
+		$status    = $params['status'] ?? 'active';
 
 		if ( empty( $feed_url ) || ! self::is_safe_url( $feed_url ) ) {
 			return new \WP_Error(
@@ -232,18 +303,19 @@ class RSS_Importer {
 			'feed_url'    => $feed_url,
 			'interval'    => $interval,
 			'author_id'   => $author_id,
-			'status'      => 'active',
+			'status'      => 'paused' === $status ? 'paused' : 'active',
 			'last_run'    => null,
 			'last_result' => null,
 		];
 
-		if ( wp_next_scheduled( self::CRON_HOOK, [ $feed_id ] ) ) {
+		if ( 'paused' === $feeds[ $feed_id ]['status'] ) {
+			wp_clear_scheduled_hook( self::CRON_HOOK, [ $feed_id ] );
 			$scheduled = true;
 		} else {
-			$scheduled = wp_schedule_event( time(), $interval, self::CRON_HOOK, [ $feed_id ] );
+			$scheduled = self::schedule_feed_import( $feed_id, $interval );
 		}
 
-		if ( false === $scheduled ) {
+		if ( ! $scheduled ) {
 			return new \WP_Error(
 				'schedule_failed',
 				__( 'Failed to schedule the RSS feed.', 'newspack-lite-site' ),
@@ -253,19 +325,124 @@ class RSS_Importer {
 
 		self::save_feeds( $feeds );
 
-		$data = [];
-		foreach ( $feeds as $id => $feed ) {
-			$data[] = self::build_rest_feed( $id, $feed );
-		}
-
-		return rest_ensure_response( $data );
+		return self::rest_feeds_response( $feeds );
 	}
 
 	/**
-	 * Pause, resume, or delete a feed.
+	 * Update a feed's interval, author and status.
+	 *
+	 * Only the fields present in the request are validated and changed. The URL is
+	 * the feed's identity and cannot be edited. Scheduling follows the change: pausing
+	 * clears the cron event, resuming schedules the next import one interval from now, and
+	 * changing the interval of an active feed keeps its next run time, capped at one new
+	 * interval from now, so no import is triggered early and none is delayed past what the
+	 * new interval allows. A next run that has already gone by is replaced by one interval
+	 * from now, since the stale time tells a publisher nothing about the interval they just
+	 * chose.
+	 *
+	 * @param \WP_REST_Request $request The REST request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public static function rest_update_feed( \WP_REST_Request $request ) {
+		$params  = $request->get_params();
+		$feed_id = $params['id'] ?? '';
+		$feeds   = self::get_feeds();
+
+		if ( empty( $feed_id ) || ! isset( $feeds[ $feed_id ] ) ) {
+			return new \WP_Error(
+				'feed_not_found',
+				__( 'Feed not found.', 'newspack-lite-site' ),
+				[ 'status' => 404 ]
+			);
+		}
+
+		$feed         = $feeds[ $feed_id ];
+		$was_active   = 'active' === $feed['status'];
+		$old_interval = $feed['interval'];
+
+		if ( isset( $params['author_id'] ) ) {
+			$author_id = $params['author_id'];
+
+			if ( ! $author_id || ! user_can( $author_id, 'publish_posts' ) ) {
+				return new \WP_Error(
+					'invalid_author',
+					__( 'Please select a valid author.', 'newspack-lite-site' ),
+					[ 'status' => 400 ]
+				);
+			}
+
+			$feed['author_id'] = $author_id;
+		}
+
+		if ( isset( $params['interval'] ) ) {
+			if ( ! array_key_exists( $params['interval'], self::get_interval_labels() ) ) {
+				return new \WP_Error(
+					'invalid_interval',
+					__( 'Choose how often to import this RSS feed.', 'newspack-lite-site' ),
+					[ 'status' => 400 ]
+				);
+			}
+
+			$feed['interval'] = $params['interval'];
+		}
+
+		if ( isset( $params['status'] ) ) {
+			$feed['status'] = $params['status'];
+		}
+
+		$is_active = 'active' === $feed['status'];
+
+		if ( $was_active && ! $is_active ) {
+			wp_clear_scheduled_hook( self::CRON_HOOK, [ $feed_id ] );
+		} elseif ( ! $was_active && $is_active ) {
+			if ( ! self::schedule_feed_import( $feed_id, $feed['interval'] ) ) {
+				return new \WP_Error(
+					'schedule_failed',
+					__( 'Failed to resume the RSS feed.', 'newspack-lite-site' ),
+					[ 'status' => 500 ]
+				);
+			}
+		} elseif ( $is_active && $feed['interval'] !== $old_interval ) {
+			$original = wp_next_scheduled( self::CRON_HOOK, [ $feed_id ] );
+			$original = $original ? $original : time();
+			$limit    = time() + max( MINUTE_IN_SECONDS, self::interval_seconds( $feed['interval'] ) );
+
+			// A next run that has already gone by is not a time worth keeping,
+			// so the new interval counts from now. A run still ahead is kept,
+			// capped at one new interval, so no import comes early or late.
+			$next_run = $original > time() ? min( $original, $limit ) : $limit;
+
+			if ( ! self::schedule_feed_import( $feed_id, $feed['interval'], $next_run ) ) {
+				if ( ! self::schedule_feed_import( $feed_id, $old_interval, $original ) ) {
+					$feeds[ $feed_id ]['status'] = 'paused';
+					self::save_feeds( $feeds );
+
+					return new \WP_Error(
+						'schedule_failed',
+						__( 'Couldn\'t update the RSS feed, so it has been paused.', 'newspack-lite-site' ),
+						[ 'status' => 500 ]
+					);
+				}
+
+				return new \WP_Error(
+					'schedule_failed',
+					__( 'Failed to update the RSS feed.', 'newspack-lite-site' ),
+					[ 'status' => 500 ]
+				);
+			}
+		}
+
+		$feeds[ $feed_id ] = $feed;
+		self::save_feeds( $feeds );
+
+		return self::rest_feeds_response( $feeds );
+	}
+
+	/**
+	 * Pause, resume, import or delete a feed.
 	 *
 	 * Applies the action requested by the admin UI to the feed identified by its ID.
-	 * Pausing unschedules the WP-Cron event; resuming reschedules it; deleting removes
+	 * Pausing unschedules the WP-Cron event; resuming reschedules it; importing runs the scheduled import now; deleting removes
 	 * the feed entirely.
 	 *
 	 * @param \WP_REST_Request $request The REST request.
@@ -285,6 +462,36 @@ class RSS_Importer {
 			);
 		}
 
+		if ( 'import' === $feed_action ) {
+			if ( 'active' !== $feeds[ $feed_id ]['status'] ) {
+				return new \WP_Error(
+					'feed_paused',
+					__( 'Resume the RSS feed to import it.', 'newspack-lite-site' ),
+					[ 'status' => 400 ]
+				);
+			}
+
+			if ( ! self::run_scheduled_import( $feed_id ) ) {
+				wp_cache_delete( 'alloptions', 'options' );
+
+				if ( ! isset( self::get_feeds()[ $feed_id ] ) ) {
+					return new \WP_Error(
+						'feed_not_found',
+						__( 'Feed not found.', 'newspack-lite-site' ),
+						[ 'status' => 404 ]
+					);
+				}
+
+				return new \WP_Error(
+					'feed_busy',
+					__( 'This RSS feed is already importing. Try again in a few minutes.', 'newspack-lite-site' ),
+					[ 'status' => 409 ]
+				);
+			}
+
+			return self::rest_feeds_response( self::get_feeds() );
+		}
+
 		switch ( $feed_action ) {
 			case 'pause':
 				$feeds[ $feed_id ]['status'] = 'paused';
@@ -293,10 +500,9 @@ class RSS_Importer {
 
 			case 'resume':
 				$feeds[ $feed_id ]['status'] = 'active';
-				wp_clear_scheduled_hook( self::CRON_HOOK, [ $feed_id ] );
-				$scheduled = wp_schedule_event( time(), $feeds[ $feed_id ]['interval'], self::CRON_HOOK, [ $feed_id ] );
+				$scheduled                   = self::schedule_feed_import( $feed_id, $feeds[ $feed_id ]['interval'] );
 
-				if ( false === $scheduled ) {
+				if ( ! $scheduled ) {
 					$feeds[ $feed_id ]['status'] = 'paused';
 					self::save_feeds( $feeds );
 					return new \WP_Error(
@@ -315,12 +521,30 @@ class RSS_Importer {
 
 		self::save_feeds( $feeds );
 
-		$data = [];
-		foreach ( $feeds as $id => $feed ) {
-			$data[] = self::build_rest_feed( $id, $feed );
+		return self::rest_feeds_response( $feeds );
+	}
+
+	/**
+	 * Delete several RSS feeds at once.
+	 *
+	 * Unknown IDs are ignored, so repeating a request is safe. Returns the full refreshed list.
+	 *
+	 * @param \WP_REST_Request $request The REST request.
+	 * @return \WP_REST_Response
+	 */
+	public static function rest_delete_feeds( \WP_REST_Request $request ) {
+		$feeds = self::get_feeds();
+
+		foreach ( (array) $request->get_param( 'ids' ) as $feed_id ) {
+			if ( isset( $feeds[ $feed_id ] ) ) {
+				wp_clear_scheduled_hook( self::CRON_HOOK, [ $feed_id ] );
+				unset( $feeds[ $feed_id ] );
+			}
 		}
 
-		return rest_ensure_response( $data );
+		self::save_feeds( $feeds );
+
+		return self::rest_feeds_response( $feeds );
 	}
 
 	/**
@@ -388,6 +612,41 @@ class RSS_Importer {
 	}
 
 	/**
+	 * Get the length of one import interval in seconds.
+	 *
+	 * @param string $interval Interval key, as `get_interval_labels()` lists them.
+	 * @return int Seconds in the interval, or 0 when no schedule is registered for it.
+	 */
+	private static function interval_seconds( string $interval ): int {
+		$schedules = wp_get_schedules();
+
+		return (int) ( $schedules[ $interval ]['interval'] ?? 0 );
+	}
+
+	/**
+	 * Schedule a feed's recurring import, replacing any event it already has.
+	 *
+	 * The first run is one interval from now unless a time is given. Scheduling
+	 * it at the current moment instead leaves the next run already due the
+	 * second the feed is saved, which reads as a feed that has fallen behind
+	 * and gives the interval the publisher chose nothing to show for itself.
+	 *
+	 * @param string   $feed_id   The RSS feed ID.
+	 * @param string   $interval  Interval key.
+	 * @param int|null $timestamp When the first run happens, or null for one interval from now.
+	 * @return bool Whether the event is scheduled.
+	 */
+	private static function schedule_feed_import( string $feed_id, string $interval, ?int $timestamp = null ): bool {
+		wp_clear_scheduled_hook( self::CRON_HOOK, [ $feed_id ] );
+
+		$first_run = null === $timestamp
+			? time() + max( MINUTE_IN_SECONDS, self::interval_seconds( $interval ) )
+			: $timestamp;
+
+		return false !== wp_schedule_event( $first_run, $interval, self::CRON_HOOK, [ $feed_id ] );
+	}
+
+	/**
 	 * Return all supported import intervals with their translated display labels.
 	 *
 	 * @return array Associative array of interval keys to translated labels.
@@ -408,17 +667,18 @@ class RSS_Importer {
 	 * Run the scheduled import for a specific RSS feed.
 	 *
 	 * @param string $feed_id The RSS feed ID to import.
+	 * @return bool True if the import ran, false if it was skipped (locked or paused feed) or the feed no longer exists.
 	 */
 	public static function run_scheduled_import( $feed_id = '' ) {
 		if ( empty( $feed_id ) ) {
-			return;
+			return false;
 		}
 
 		$lock_key = self::LOCK_PREFIX . $feed_id;
 
 		// Prevent concurrent runs for this RSS feed.
 		if ( get_transient( $lock_key ) ) {
-			return;
+			return false;
 		}
 
 		set_transient( $lock_key, time(), self::LOCK_TTL );
@@ -427,7 +687,7 @@ class RSS_Importer {
 
 		if ( ! isset( $feeds[ $feed_id ] ) || 'active' !== $feeds[ $feed_id ]['status'] ) {
 			delete_transient( $lock_key );
-			return;
+			return false;
 		}
 
 		$feed   = $feeds[ $feed_id ];
@@ -439,7 +699,7 @@ class RSS_Importer {
 		// RSS feed deleted mid-run; skip write to avoid creating a ghost entry.
 		if ( ! isset( $feeds[ $feed_id ] ) ) {
 			delete_transient( $lock_key );
-			return;
+			return false;
 		}
 
 		$feeds[ $feed_id ]['last_run']    = time();
@@ -455,6 +715,8 @@ class RSS_Importer {
 		self::save_feeds( $feeds );
 
 		delete_transient( $lock_key );
+
+		return true;
 	}
 
 	/**
@@ -466,7 +728,7 @@ class RSS_Importer {
 	 *
 	 * @param string $feed_url  The RSS feed URL to import from.
 	 * @param int    $author_id WordPress user ID to assign as post author.
-	 * @return array|\WP_Error Array with 'imported', 'failed', and 'up_to_date' keys, or WP_Error on failure.
+	 * @return array|\WP_Error Array with 'imported', 'failed' and 'up_to_date' keys (plus 'empty' for a feed with no items), or WP_Error on failure.
 	 */
 	public static function run_import( $feed_url, $author_id = 0 ) {
 		if ( empty( $feed_url ) || ! self::is_safe_url( $feed_url ) ) {
@@ -474,7 +736,7 @@ class RSS_Importer {
 		}
 
 		if ( ! $author_id || ! user_can( $author_id, 'publish_posts' ) ) {
-			return new \WP_Error( 'invalid_author', __( 'The author set for this feed can no longer publish posts. Delete the feed and add it again with another author.', 'newspack-lite-site' ) );
+			return new \WP_Error( 'invalid_author', __( 'The author set for this feed can no longer publish posts. Edit the feed to choose another author.', 'newspack-lite-site' ) );
 		}
 
 		add_filter( 'pre_http_request', [ __CLASS__, 'block_ssrf_request' ], 10, 3 );
@@ -488,7 +750,7 @@ class RSS_Importer {
 			if ( is_wp_error( $feed ) ) {
 				return new \WP_Error(
 					'feed_error',
-					__( "Couldn't reach this RSS feed. Check that the URL opens in a browser, then wait for the next run.", 'newspack-lite-site' ),
+					__( "Couldn't reach this RSS feed.", 'newspack-lite-site' ),
 					$feed->get_error_message()
 				);
 			}
@@ -496,7 +758,12 @@ class RSS_Importer {
 			$items = $feed->get_items();
 
 			if ( empty( $items ) ) {
-				return new \WP_Error( 'feed_empty', __( 'The RSS feed contains no items.', 'newspack-lite-site' ) );
+				return [
+					'imported'   => 0,
+					'failed'     => 0,
+					'up_to_date' => true,
+					'empty'      => true,
+				];
 			}
 
 			$imported   = 0;

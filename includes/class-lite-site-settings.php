@@ -20,14 +20,32 @@ class Lite_Site_Settings {
 	const OPTION_NAME = 'newspack_lite_site_settings';
 
 	/**
-	 * Slug of the hidden RSS Entries admin page.
+	 * The option that records Lite Site has been turned on at least once.
 	 */
-	const ENTRIES_PAGE_SLUG = 'newspack-lite-site-rss-entries';
+	const WAS_ENABLED_OPTION_NAME = 'newspack_lite_site_was_enabled';
 
 	/**
-	 * Hook suffix of the hidden RSS Entries admin page.
+	 * The option that holds the generation the lite page cache keys are built from.
 	 */
-	const ENTRIES_HOOK_SUFFIX = 'admin_page_newspack-lite-site-rss-entries';
+	const PAGE_CACHE_GENERATION_OPTION_NAME = 'newspack_lite_site_page_cache_generation';
+
+	/**
+	 * Slug of the RSS admin page, which holds the Entries and Feeds tabs.
+	 */
+	const RSS_PAGE_SLUG = 'newspack-lite-site-rss';
+
+	/**
+	 * Hook suffix of the RSS admin page.
+	 */
+	const RSS_HOOK_SUFFIX = 'lite-site_page_newspack-lite-site-rss';
+
+	/**
+	 * Slugs of the former RSS Entries and RSS Feeds pages, mapped to the RSS tab that replaces each.
+	 */
+	const LEGACY_PAGE_TABS = [
+		'newspack-lite-site-rss-entries' => 'entries',
+		'newspack-lite-site-rss-import'  => 'feeds',
+	];
 
 	/**
 	 * Hook suffix of the top-level Lite Site page, which is the Settings page.
@@ -56,6 +74,7 @@ class Lite_Site_Settings {
 		add_action( 'admin_init', [ __CLASS__, 'register_settings' ] );
 		add_action( 'rest_api_init', [ __CLASS__, 'register_settings' ] );
 		add_action( 'admin_menu', [ __CLASS__, 'add_menu_page' ] );
+		add_action( 'admin_page_access_denied', [ __CLASS__, 'maybe_redirect_legacy_page' ] );
 		add_filter( 'custom_menu_order', '__return_true' );
 		add_filter( 'menu_order', [ __CLASS__, 'menu_order' ], 12 );
 		add_action( 'admin_enqueue_scripts', [ __CLASS__, 'enqueue_admin_styles' ] );
@@ -63,9 +82,8 @@ class Lite_Site_Settings {
 		add_action( 'admin_bar_menu', [ __CLASS__, 'add_admin_bar_link' ], 100 );
 		add_filter( 'admin_body_class', [ __CLASS__, 'admin_header_body_class' ] );
 		add_action( 'current_screen', [ __CLASS__, 'maybe_redirect_legacy_entries_list' ] );
-		add_action( 'current_screen', [ __CLASS__, 'set_title_for_entries_page' ] );
-		add_filter( 'parent_file', [ __CLASS__, 'filter_entries_parent_file' ] );
 		add_filter( 'submenu_file', [ __CLASS__, 'filter_entries_submenu_file' ] );
+		add_filter( 'rest_endpoints', [ __CLASS__, 'add_settings_validation' ] );
 		add_action( 'updated_option', [ __CLASS__, 'handle_updated_option' ], 10, 3 );
 		add_action( 'added_option', [ __CLASS__, 'handle_added_option' ], 10, 2 );
 	}
@@ -99,6 +117,7 @@ class Lite_Site_Settings {
 					'primary_color'          => '',
 					'font_import_url'        => '',
 					'font_body'              => '',
+					'font_heading'           => '',
 				],
 				'sanitize_callback' => [ __CLASS__, 'sanitize_settings' ],
 				'show_in_rest'      => [
@@ -172,11 +191,75 @@ class Lite_Site_Settings {
 								'type'    => 'string',
 								'default' => '',
 							],
+							'font_heading'           => [
+								'type'    => 'string',
+								'default' => '',
+							],
 						],
 					],
 				],
 			]
 		);
+	}
+
+	/**
+	 * Put this plugin's own validation on the settings route.
+	 *
+	 * The settings controller replaces whatever `arg_options` a setting
+	 * registers with its own sanitize callback, so a validate callback given
+	 * at registration never runs. Adding it to the route once it is built is
+	 * the seam that does.
+	 *
+	 * @param array $endpoints Registered REST routes.
+	 * @return array The routes, with this plugin's validation added.
+	 */
+	public static function add_settings_validation( $endpoints ) {
+		foreach ( $endpoints['/wp/v2/settings'] ?? [] as $index => $handler ) {
+			if ( isset( $handler['args'][ self::OPTION_NAME ] ) ) {
+				$endpoints['/wp/v2/settings'][ $index ]['args'][ self::OPTION_NAME ]['validate_callback'] = [ __CLASS__, 'validate_settings' ];
+			}
+		}
+
+		return $endpoints;
+	}
+
+	/**
+	 * Validate the settings a REST request is saving.
+	 *
+	 * The schema alone rejects a Posts per Page it does not like with a message
+	 * built from the raw property name, which the admin screens show to the
+	 * publisher word for word. This answers every refused Posts per Page in
+	 * the field's own words and leaves every other property to the schema.
+	 *
+	 * @param mixed            $value   The value being saved.
+	 * @param \WP_REST_Request $request The request.
+	 * @param string           $param   The parameter name.
+	 * @return true|\WP_Error True when the value is allowed, WP_Error when it is not.
+	 */
+	public static function validate_settings( $value, $request, $param ) {
+		$given    = is_array( $value ) && array_key_exists( 'posts_per_page', $value );
+		$per_page = $given ? $value['posts_per_page'] : null;
+
+		// Leaving the field empty drops the key, which is how a publisher asks
+		// for the number in the site's reading settings, so an absent key is
+		// left to the schema. Anything that is sent and refused says what to
+		// enter instead of naming the raw property, which is what the schema's
+		// own message would do. rest_is_integer() accepts a whole number sent
+		// as a string and refuses one with a fraction, so by the time the
+		// bounds are compared the value is numeric and whole and needs no
+		// cast. Casting a float too large for an int warns on PHP 8.5.
+		if ( $given && ( ! rest_is_integer( $per_page ) || 1 > $per_page || 100 < $per_page ) ) {
+			return new \WP_Error(
+				'rest_invalid_param',
+				__( 'Enter a number from 1 to 100.', 'newspack-lite-site' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		$registered = get_registered_settings();
+		$schema     = $registered[ self::OPTION_NAME ]['show_in_rest']['schema'] ?? null;
+
+		return $schema ? rest_validate_value_from_schema( $value, $schema, $param ) : true;
 	}
 
 	/**
@@ -205,9 +288,8 @@ class Lite_Site_Settings {
 	/**
 	 * Enqueue admin scripts for the plugin's admin pages.
 	 *
-	 * A single JS bundle loads on the Settings, RSS Entries and RSS Feed Import pages.
-	 * Bootstrap data for all three, including the interval labels, is passed in one
-	 * wp_localize_script call.
+	 * A single JS bundle loads on the Settings and RSS pages. Bootstrap data for both,
+	 * including the interval labels, is passed in one wp_localize_script call.
 	 *
 	 * @param string $hook_suffix The current admin page hook suffix.
 	 */
@@ -237,15 +319,18 @@ class Lite_Site_Settings {
 		$ordered_categories = self::build_ordered_categories( $all_categories, 0, 0 );
 
 		$theme_color     = Lite_Site::get_theme_primary_color();
-		$default_color   = 'currentcolor' !== $theme_color ? $theme_color : '#808080';
+		$default_color   = preg_match( '/^#[0-9a-f]{3,8}$/i', $theme_color ) ? $theme_color : '#808080';
 		$interval_labels = RSS_Importer::get_interval_labels();
 
 		wp_localize_script(
 			'newspack-lite-site',
 			'newspackLiteSite',
 			[
-				'rssEntries'   => self::ENTRIES_HOOK_SUFFIX === $hook_suffix ? self::get_rss_entries_data() : null,
+				'rss'          => self::RSS_HOOK_SUFFIX === $hook_suffix ? self::get_rss_data() : null,
+				'rssEntries'   => self::RSS_HOOK_SUFFIX === $hook_suffix ? self::get_rss_entries_data() : null,
 				'defaultColor' => $default_color,
+				'isBlockTheme' => wp_is_block_theme(),
+				'themeFonts'   => wp_list_pluck( Lite_Site::get_theme_fonts(), 'family' ),
 				'homeUrl'      => home_url( '/' ),
 				'categories'   => array_values(
 					array_map(
@@ -287,7 +372,10 @@ class Lite_Site_Settings {
 	}
 
 	/**
-	 * Register the top-level Lite Site menu and its Settings and RSS Feed Import subpages.
+	 * Register the top-level Lite Site menu and its RSS and Settings subpages.
+	 *
+	 * RSS replaces the RSS Entries item core adds for the post type. Users who can edit
+	 * entries but not manage options see the RSS page with only its Entries tab.
 	 */
 	public static function add_menu_page() {
 		add_menu_page(
@@ -300,17 +388,24 @@ class Lite_Site_Settings {
 			26
 		);
 
-		// RSS Feed Import: manage scheduled RSS feeds that pull external content.
+		global $submenu;
+		if ( ! isset( $submenu['newspack-lite-site'] ) ) {
+			// Without this, core copies the top-level item into the submenu as a duplicate "Lite Site" link.
+			$submenu['newspack-lite-site'] = []; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		}
+
+		remove_submenu_page( 'newspack-lite-site', 'edit.php?post_type=' . Post_Type::POST_TYPE );
+
+		$post_type = get_post_type_object( Post_Type::POST_TYPE );
 		add_submenu_page(
 			'newspack-lite-site',
-			__( 'RSS Feed Import', 'newspack-lite-site' ),
-			__( 'RSS Feed Import', 'newspack-lite-site' ),
-			'manage_options',
-			'newspack-lite-site-rss-import',
-			[ __CLASS__, 'render_import_page' ]
+			__( 'RSS', 'newspack-lite-site' ),
+			__( 'RSS', 'newspack-lite-site' ),
+			$post_type ? $post_type->cap->edit_posts : 'manage_options',
+			self::RSS_PAGE_SLUG,
+			[ __CLASS__, 'render_rss_page' ]
 		);
 
-		// Settings: general plugin settings and visual customisation.
 		add_submenu_page(
 			'newspack-lite-site',
 			__( 'Settings', 'newspack-lite-site' ),
@@ -319,38 +414,56 @@ class Lite_Site_Settings {
 			'newspack-lite-site',
 			[ __CLASS__, 'render_settings_page' ]
 		);
-
-		self::register_entries_page();
 	}
 
 	/**
-	 * Register the hidden RSS Entries page.
+	 * Whether any RSS entry exists in a status other than trash and auto-draft.
 	 *
-	 * It is added under the Lite Site menu and then removed from it, rather than
-	 * registered with an empty parent, because core resets the parent file to an
-	 * empty string for pages that live under an empty parent, which stops the
-	 * Lite Site menu from highlighting.
+	 * @return bool
 	 */
-	private static function register_entries_page() {
-		global $_registered_pages;
-
-		$post_type = get_post_type_object( Post_Type::POST_TYPE );
-		if ( ! $post_type ) {
-			return;
-		}
-
-		add_submenu_page(
-			'newspack-lite-site',
-			__( 'RSS Entries', 'newspack-lite-site' ),
-			__( 'RSS Entries', 'newspack-lite-site' ),
-			$post_type->cap->edit_posts,
-			self::ENTRIES_PAGE_SLUG,
-			[ __CLASS__, 'render_entries_page' ]
+	public static function has_entries(): bool {
+		$query = new \WP_Query(
+			[
+				'post_type'      => Post_Type::POST_TYPE,
+				'post_status'    => 'any',
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+				'no_found_rows'  => true,
+				'orderby'        => 'none',
+			]
 		);
-		remove_submenu_page( 'newspack-lite-site', self::ENTRIES_PAGE_SLUG );
+		return ! empty( $query->posts );
+	}
 
-		add_action( self::ENTRIES_HOOK_SUFFIX, [ __CLASS__, 'render_entries_page' ] );
-		$_registered_pages[ self::ENTRIES_HOOK_SUFFIX ] = true; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+	/**
+	 * Bootstrap data for the RSS page: who sees the Feeds tab, and which tab opens first.
+	 *
+	 * The tabs show once a feed or an entry exists, so entries stay reachable after their feed
+	 * is deleted. Users who can't manage feeds only get the Entries tab. Without an explicit tab
+	 * in the URL, the page opens on Entries when there are entries, and on Feeds otherwise.
+	 *
+	 * @return array{canManageFeeds: bool, hasFeeds: bool, hasEntries: bool, defaultTab: string}
+	 */
+	public static function get_rss_data(): array {
+		$can_manage_feeds = current_user_can( 'manage_options' );
+		$has_entries      = self::has_entries();
+		return [
+			'canManageFeeds' => $can_manage_feeds,
+			'hasFeeds'       => $can_manage_feeds && ! empty( RSS_Importer::get_feeds() ),
+			'hasEntries'     => $has_entries,
+			'defaultTab'     => $can_manage_feeds && ! $has_entries ? 'feeds' : 'entries',
+		];
+	}
+
+	/**
+	 * URL of a tab on the RSS page.
+	 *
+	 * @param string $tab  Tab to open: entries or feeds.
+	 * @param array  $args Query args to add.
+	 * @return string
+	 */
+	public static function get_rss_page_url( string $tab, array $args = [] ): string {
+		return add_query_arg( array_merge( [ 'page' => self::RSS_PAGE_SLUG ], $args ), admin_url( 'admin.php' ) ) . '#/' . $tab;
 	}
 
 	/**
@@ -423,62 +536,60 @@ class Lite_Site_Settings {
 	}
 
 	/**
-	 * Render the RSS Feed Import page.
+	 * Render the RSS page.
 	 *
-	 * Mount point for the React RSS import app.
+	 * Mount point for the React RSS app.
 	 */
-	public static function render_import_page() {
-		echo '<div id="newspack-lite-app" data-page="rss-feed-import"></div>';
+	public static function render_rss_page() {
+		echo '<div id="newspack-lite-app" data-page="rss"></div>';
 	}
 
 	/**
-	 * Render the RSS Entries page.
-	 *
-	 * Mount point for the React RSS entries app.
-	 */
-	public static function render_entries_page() {
-		echo '<div id="newspack-lite-app" data-page="rss-entries"></div>';
-	}
-
-	/**
-	 * Whether the current request is for the hidden RSS Entries page.
-	 *
-	 * @return bool
-	 */
-	private static function is_entries_page_request(): bool {
-		global $plugin_page;
-		return self::ENTRIES_PAGE_SLUG === $plugin_page;
-	}
-
-	/**
-	 * Highlight the Lite Site menu on the hidden RSS Entries page.
-	 *
-	 * @param string $parent_file The parent menu file.
-	 * @return string
-	 */
-	public static function filter_entries_parent_file( $parent_file ) {
-		return self::is_entries_page_request() ? 'newspack-lite-site' : $parent_file;
-	}
-
-	/**
-	 * Highlight the RSS Entries submenu item on the hidden RSS Entries page.
+	 * Highlight the RSS submenu item on the RSS entry list, edit and add screens.
 	 *
 	 * @param string|null $submenu_file The submenu file.
 	 * @return string|null
 	 */
 	public static function filter_entries_submenu_file( $submenu_file ) {
-		return self::is_entries_page_request() ? 'edit.php?post_type=' . Post_Type::POST_TYPE : $submenu_file;
+		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+		if ( $screen && Post_Type::POST_TYPE === $screen->post_type && in_array( $screen->base, [ 'edit', 'post' ], true ) ) {
+			return self::RSS_PAGE_SLUG;
+		}
+		return 'edit.php?post_type=' . Post_Type::POST_TYPE === $submenu_file ? self::RSS_PAGE_SLUG : $submenu_file;
 	}
 
 	/**
-	 * Restore the page title that WP drops for hidden admin pages.
+	 * Send the former RSS Entries and RSS Feeds pages to their tab on the RSS page.
 	 *
-	 * @param \WP_Screen $screen Current screen.
+	 * Runs when core denies access, which it does for any page slug that's no longer registered.
 	 */
-	public static function set_title_for_entries_page( $screen ) {
-		if ( $screen instanceof \WP_Screen && self::ENTRIES_HOOK_SUFFIX === $screen->id ) {
-			$GLOBALS['title'] = __( 'RSS Entries', 'newspack-lite-site' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+	public static function maybe_redirect_legacy_page() {
+		global $plugin_page;
+
+		$target = is_string( $plugin_page ) ? self::get_legacy_page_redirect_target( $plugin_page, wp_unslash( $_GET ) ) : null; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only nav check.
+		if ( null === $target ) {
+			return;
 		}
+
+		wp_safe_redirect( $target );
+		exit;
+	}
+
+	/**
+	 * The RSS page URL that replaces a former page, or null when the slug isn't one of them.
+	 *
+	 * The former RSS Entries page keeps the list query and result args it was given.
+	 *
+	 * @param string $page  Requested page slug.
+	 * @param array  $query Request query args.
+	 * @return string|null
+	 */
+	public static function get_legacy_page_redirect_target( string $page, array $query ): ?string {
+		$tab = self::LEGACY_PAGE_TABS[ $page ] ?? null;
+		if ( 'entries' === $tab ) {
+			return self::get_entries_redirect_target( $query );
+		}
+		return 'feeds' === $tab ? self::get_rss_page_url( 'feeds' ) : null;
 	}
 
 	/**
@@ -528,13 +639,13 @@ class Lite_Site_Settings {
 	}
 
 	/**
-	 * Build the React page URL, forwarding the supported legacy query args.
+	 * Build the URL of the RSS page's Entries tab, forwarding the supported legacy query args.
 	 *
 	 * @param array $query Legacy query args.
 	 * @return string
 	 */
 	public static function get_entries_redirect_target( array $query ): string {
-		$args = [ 'page' => self::ENTRIES_PAGE_SLUG ];
+		$args = [];
 		foreach ( self::FORWARDED_LEGACY_ARGS as $key ) {
 			if ( isset( $query[ $key ] ) && is_scalar( $query[ $key ] ) && '' !== (string) $query[ $key ] ) {
 				$args[ $key ] = rawurlencode( sanitize_text_field( (string) $query[ $key ] ) );
@@ -551,7 +662,7 @@ class Lite_Site_Settings {
 				$args['ids'] = implode( ',', $ids );
 			}
 		}
-		return add_query_arg( $args, admin_url( 'admin.php' ) );
+		return self::get_rss_page_url( 'entries', $args );
 	}
 
 	/**
@@ -648,7 +759,6 @@ class Lite_Site_Settings {
 			),
 			'editUrl'     => admin_url( 'post.php' ),
 			'addUrl'      => current_user_can( get_post_type_object( Post_Type::POST_TYPE )->cap->create_posts ) ? admin_url( 'post-new.php?post_type=' . Post_Type::POST_TYPE ) : '',
-			'importUrl'   => current_user_can( 'manage_options' ) ? admin_url( 'admin.php?page=newspack-lite-site-rss-import' ) : '',
 			'liteEnabled' => (bool) Lite_Site::is_enabled(),
 			'result'      => self::get_forwarded_result( wp_unslash( $_GET ) ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only notice data.
 		];
@@ -674,10 +784,9 @@ class Lite_Site_Settings {
 			$hook,
 			[
 				self::TOPLEVEL_HOOK_SUFFIX,
-				'lite-site_page_newspack-lite-site-rss-import',
-				self::ENTRIES_HOOK_SUFFIX,
+				self::RSS_HOOK_SUFFIX,
 			],
-			true 
+			true
 		);
 	}
 
@@ -722,7 +831,8 @@ class Lite_Site_Settings {
 	}
 
 	/**
-	 * Schedule a rewrite rule flush when the lite site is enabled/disabled or the URL base (Lite Site Suffix) changes.
+	 * Schedule a rewrite rule flush when the lite site is enabled/disabled or the URL base (Lite Site Suffix) changes,
+	 * record that Lite Site has been turned on, and drop the cached lite pages.
 	 *
 	 * @param string $option    Option name.
 	 * @param mixed  $old_value Previous option value.
@@ -733,6 +843,15 @@ class Lite_Site_Settings {
 			return;
 		}
 
+		if ( ! empty( $new_value['enabled'] ) ) {
+			Lite_Site::remember_enabled();
+		}
+
+		// Any setting can change what a lite page renders, and this fires only
+		// when the stored settings differ, so every save that changes them
+		// drops the pages cached under the settings it replaced.
+		Lite_Site::rotate_page_cache_generation();
+
 		$url_base_changed = ( $old_value['url_base'] ?? '' ) !== ( $new_value['url_base'] ?? '' );
 		$enabled_changed  = ! empty( $old_value['enabled'] ) !== ! empty( $new_value['enabled'] );
 
@@ -742,7 +861,9 @@ class Lite_Site_Settings {
 	}
 
 	/**
-	 * Schedule a rewrite rule flush when the option is created for the first time.
+	 * Schedule a rewrite rule flush when the option is created for the first time,
+	 * record that Lite Site has been turned on if it is created on, and drop
+	 * the cached lite pages.
 	 *
 	 * Covers the first-save case where update_option() falls back to add_option()
 	 * and updated_option does not fire.
@@ -754,6 +875,10 @@ class Lite_Site_Settings {
 		if ( self::OPTION_NAME !== $option ) {
 			return;
 		}
+		if ( ! empty( $value['enabled'] ) ) {
+			Lite_Site::remember_enabled();
+		}
+		Lite_Site::rotate_page_cache_generation();
 		set_transient( 'nls_flush_rewrite_rules', true );
 	}
 
@@ -785,6 +910,7 @@ class Lite_Site_Settings {
 			'primary_color'          => ! empty( $settings['primary_color'] ) ? ( sanitize_hex_color( $settings['primary_color'] ) ?? '' ) : '',
 			'font_import_url'        => self::sanitize_font_import_url( $settings['font_import_url'] ?? '' ),
 			'font_body'              => sanitize_text_field( $settings['font_body'] ?? '' ),
+			'font_heading'           => sanitize_text_field( $settings['font_heading'] ?? '' ),
 		];
 	}
 

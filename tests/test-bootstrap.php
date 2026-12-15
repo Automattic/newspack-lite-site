@@ -117,12 +117,15 @@ class Test_Bootstrap extends Lite_Site_TestCase {
 		$routes = rest_get_server()->get_routes();
 
 		$this->assertArrayHasKey( '/newspack-lite-site/v1/rss-feeds', $routes, 'The feeds collection route should exist.' );
+		$this->assertArrayHasKey( '/newspack-lite-site/v1/rss-feeds/(?P<id>[a-f0-9]{32})', $routes, 'The feed update route should exist.' );
 	}
 
 	/**
 	 * The offline template resolves to a file that ships with the plugin.
 	 */
 	public function test_offline_template_path_exists() {
+		self::set_settings( [ 'enabled' => true ] );
+
 		$this->assertFileExists( Lite_Site::get_offline_template(), 'The offline template should ship with the plugin.' );
 	}
 }

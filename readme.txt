@@ -1,8 +1,8 @@
 === Newspack Lite Site ===
-Contributors: automattic
+Contributors: automattic, leogermani, thomasguillot, laurelfulford, miguelpeixe, tiffehr, rtcamp
 Requires at least: 6.6
 Tested up to: 7.1
-Requires PHP: 7.2
+Requires PHP: 8.0
 Stable tag: trunk
 License: GPL-3.0
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
@@ -64,13 +64,20 @@ Yes. Lite Site caches each article for 15 minutes and clears it when the article
 
 Lite Site addresses stop working. The rest of your site is not affected.
 
+== Screenshots ==
+
+1. The Lite Site homepage: a plain, text-only list of your newest stories, with a link back to the full site.
+2. A Lite Site article. Each image becomes a placeholder with its alt text, caption and credit, and a Load image button.
+3. Lite Site > Settings > General, where you check Enable Lite Site, set the Lite Site Path and choose which content appears.
+4. Lite Site > RSS > Feeds, listing each feed with its status, frequency, author and next run.
+
 == External services ==
 
 Lite Site connects to these services only when you set them up:
 
 * **Google Analytics.** When you add a GA4 Measurement ID in Lite Site > Settings, Lite Site pages load Google's analytics script, which sends page views to Google. Google's [terms of service](https://marketingplatform.google.com/about/analytics/terms/us/) and [privacy policy](https://policies.google.com/privacy) apply.
 * **Font provider.** When you add a font import URL, Lite Site pages load that stylesheet from the provider you chose, such as Google Fonts or Adobe Fonts, and that provider's terms apply.
-* **RSS feeds.** When you add a feed under Lite Site > RSS Feed Import, your site fetches that feed and its images on the schedule you set.
+* **RSS feeds.** When you add a feed under Lite Site > RSS, your site fetches that feed and its images on the schedule you set.
 
 == Changelog ==
 

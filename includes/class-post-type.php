@@ -25,6 +25,19 @@ class Post_Type {
 		add_filter( 'rest_' . self::POST_TYPE . '_collection_params', [ __CLASS__, 'add_feed_collection_param' ] );
 		add_filter( 'rest_' . self::POST_TYPE . '_query', [ __CLASS__, 'filter_rest_query_by_feed' ], 10, 2 );
 		add_action( 'transition_post_status', [ __CLASS__, 'clear_trash_meta_on_restore' ], 10, 3 );
+		add_filter( 'wp_robots', [ __CLASS__, 'noindex_entries' ] );
+	}
+
+	/**
+	 * Asks search engines not to list the main-site page of an RSS entry, which republishes partner coverage.
+	 *
+	 * The post type is not public, so core sitemaps already leave it out, and it has no archive.
+	 *
+	 * @param array $robots Robots directives.
+	 * @return array
+	 */
+	public static function noindex_entries( array $robots ): array {
+		return is_singular( self::POST_TYPE ) ? wp_robots_no_robots( $robots ) : $robots;
 	}
 
 	/**
@@ -136,11 +149,20 @@ class Post_Type {
 	 * @return array
 	 */
 	public static function get_author_avatar_urls( array $post ): array {
-		$author = (int) get_post_field( 'post_author', $post['id'] );
-		if ( ! $author || ! get_option( 'show_avatars' ) ) {
+		return self::get_user_avatar_urls( (int) get_post_field( 'post_author', $post['id'] ) );
+	}
+
+	/**
+	 * Get a user's avatar URLs, keyed by size, or an empty array when there is no user or the site hides avatars.
+	 *
+	 * @param int $user_id User ID.
+	 * @return array<int, string>
+	 */
+	public static function get_user_avatar_urls( int $user_id ): array {
+		if ( ! $user_id || ! get_option( 'show_avatars' ) ) {
 			return [];
 		}
-		return rest_get_avatar_urls( $author );
+		return rest_get_avatar_urls( $user_id );
 	}
 
 	/**
