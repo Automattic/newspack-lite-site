@@ -5,6 +5,7 @@
  * @package newspack-lite-site
  */
 
+use Newspack_Lite_Site\Post_Type;
 use Newspack_Lite_Site\RSS_Importer;
 
 /**
@@ -83,13 +84,15 @@ class Test_RSS_Importer_Actions extends Lite_Site_TestCase {
 
 	/**
 	 * Fake the feed fetch with a one-item RSS document.
+	 *
+	 * @param string $description HTML for the item's description.
 	 */
-	private function fake_feed() {
+	private function fake_feed( $description = 'Body' ) {
 		add_filter(
 			'pre_http_request',
-			static function () {
+			static function () use ( $description ) {
 				$body = '<?xml version="1.0"?><rss version="2.0"><channel><title>Test</title><link>http://93.184.216.34/</link><description>Test</description>'
-					. '<item><title>Imported item</title><link>http://93.184.216.34/item-1</link><guid>item-1</guid><pubDate>Mon, 02 Nov 2026 10:00:00 +0000</pubDate><description>Body</description></item>'
+					. '<item><title>Imported item</title><link>http://93.184.216.34/item-1</link><guid>item-1</guid><pubDate>Mon, 02 Nov 2026 10:00:00 +0000</pubDate><description><![CDATA[' . $description . ']]></description></item>'
 					. '</channel></rss>';
 				return [
 					'headers'  => [ 'content-type' => 'application/rss+xml' ],
@@ -138,6 +141,49 @@ class Test_RSS_Importer_Actions extends Lite_Site_TestCase {
 		$request = new WP_REST_Request( 'POST', '/newspack-lite-site/v1/rss-feeds/delete' );
 		$request->set_body_params( [ 'ids' => $ids ] );
 		return rest_do_request( $request );
+	}
+
+	/**
+	 * A <noscript> in a feed item does not cost the reader the rest of the
+	 * article. The item goes through a real feed, because WordPress cleans its
+	 * content before the importer reads it.
+	 *
+	 * @dataProvider data_noscript
+	 *
+	 * @param string $noscript Markup placed before the paragraph that has to survive.
+	 */
+	public function test_import_keeps_copy_after_a_noscript( $noscript ) {
+		$this->fake_feed( '<p>Lead.</p>' . $noscript . '<p>The road reopened.</p>' );
+
+		RSS_Importer::run_import( self::PUBLIC_FEED, $this->author_id );
+		$posts = get_posts( [ 'post_type' => Post_Type::POST_TYPE ] );
+
+		$this->assertCount( 1, $posts, 'The item should be imported.' );
+		$this->assertStringContainsString( 'The road reopened.', $posts[0]->post_content, 'Later copy survives.' );
+	}
+
+	/**
+	 * Data provider for test_import_keeps_copy_after_a_noscript().
+	 *
+	 * @return array[]
+	 */
+	public function data_noscript() {
+		return [
+			'closed'                   => [ '<noscript><em>Photo</em></noscript>' ],
+			'uppercase with attribute' => [ '<NOSCRIPT class="lazy"><em>Photo</em></NOSCRIPT>' ],
+			'left open'                => [ '<noscript><em>Photo</em>' ],
+		];
+	}
+
+	/**
+	 * Content cleaned outside an import is left to WordPress.
+	 */
+	public function test_import_only_changes_kses_while_it_runs() {
+		$this->fake_feed();
+
+		RSS_Importer::run_import( self::PUBLIC_FEED, $this->author_id );
+
+		$this->assertFalse( has_filter( 'pre_kses', [ RSS_Importer::class, 'unwrap_noscript' ] ) );
 	}
 
 	/**
