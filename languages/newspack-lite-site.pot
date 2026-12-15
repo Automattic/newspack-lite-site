@@ -2,35 +2,35 @@
 # This file is distributed under the GPL3.
 msgid ""
 msgstr ""
+"Content-Transfer-Encoding: 8bit\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"MIME-Version: 1.0\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"POT-Creation-Date: 2026-12-15T13:44:35+00:00\n"
 "Project-Id-Version: Newspack Lite Site 0.3.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-lite-site\n"
-"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
-"Language-Team: LANGUAGE <LL@li.org>\n"
-"MIME-Version: 1.0\n"
-"Content-Type: text/plain; charset=UTF-8\n"
-"Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-01T05:30:35+00:00\n"
-"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: newspack-lite-site\n"
+"X-Generator: WP-CLI 3.0.1\n"
 
 #. Plugin Name of the plugin
-#: newspack-lite-site.php
+#: newspack-lite-site.php:3
 msgid "Newspack Lite Site"
 msgstr ""
 
 #. Description of the plugin
-#: newspack-lite-site.php
+#: newspack-lite-site.php:4
 msgid "A lightweight, text-only version of your WordPress site for fast access in low-bandwidth or high-traffic conditions."
 msgstr ""
 
 #. Author of the plugin
-#: newspack-lite-site.php
+#: newspack-lite-site.php:6
 msgid "Automattic"
 msgstr ""
 
 #. Author URI of the plugin
-#: newspack-lite-site.php
+#: newspack-lite-site.php:7
 msgid "https://newspack.com/"
 msgstr ""
 
