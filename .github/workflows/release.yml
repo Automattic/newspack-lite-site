@@ -23,6 +23,14 @@ jobs:
       GIT_COMMITTER_TOKEN: ${{ secrets.GIT_COMMITTER_TOKEN }}
       NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
 
+  release-wporg:
+    if: github.ref == 'refs/heads/release'
+    needs: release
+    uses: ./.github/workflows/release-wporg.yml
+    secrets:
+      WP_ORG_USERNAME: ${{ secrets.WP_ORG_USERNAME }}
+      WP_ORG_PASSWORD: ${{ secrets.WP_ORG_PASSWORD }}
+
   post-release:
     if: github.ref == 'refs/heads/release'
     needs: release
