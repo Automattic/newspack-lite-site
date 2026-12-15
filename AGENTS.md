@@ -38,7 +38,7 @@ Tests:
 - **PHP:** `npm run test:php` runs PHPUnit from `tests/`. It needs a WordPress test install, which `bin/install-wp-tests.sh <db-name> <db-user> <db-pass> [db-host] [wp-version]` sets up.
 - **JS:** `npm test` only prints a notice, since the plugin has no JS unit tests.
 
-Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`npm run cm` opens an interactive prompt). Releases run through `semantic-release` from the `release` branch. Never edit `CHANGELOG.md` or the translation files in `languages/`: CI generates them.
+Commits follow [Conventional Commits](https://www.conventionalcommits.org/) (`npm run cm` opens an interactive prompt). Releases run through `semantic-release` from the `release` branch. Each stable release then publishes itself to WordPress.org: the plugin to SVN `trunk` and a version tag, and the listing images in `.wordpress-org/` to SVN `assets`. The "Deploy to WordPress.org" workflow can also be run by hand, to retry a deploy or to publish changed listing images between releases. Never edit `CHANGELOG.md` or the translation files in `languages/`: CI generates them.
 
 ## Writing
 

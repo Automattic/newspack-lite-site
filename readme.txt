@@ -1,5 +1,5 @@
 === Newspack Lite Site ===
-Contributors: automattic
+Contributors: automattic, thomasguillot, laurelfulford, miguelpeixe, tiffehr, rtcamp
 Requires at least: 6.6
 Tested up to: 7.1
 Requires PHP: 8.0

@@ -22,8 +22,14 @@ phpcs.xml
 .phpcs.xml.dist
 phpcs.xml.dist
 README.md
+CHANGELOG.md
+CONTRIBUTING.md
+AGENTS.md
+CLAUDE.md
 PULL_REQUEST_TEMPLATE.md
 webpack.config.js
+tsconfig.json
+.editorconfig
 .markdownlint-cli2.jsonc
 blueprint.json
 *.sql
