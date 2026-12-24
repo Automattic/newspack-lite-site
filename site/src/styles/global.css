@@ -239,10 +239,12 @@
 	--newspack-ui-spacer-12: calc(8px * 9);
 	--newspack-ui-control-size: calc(8px * 2.5);
 	--newspack-ui-control-padding-inline: calc(calc(8px * 1.5) + 1px);
-	--newspack-ui-width-l: 964px;
-	--newspack-ui-width-m: 632px;
-	--newspack-ui-width-s: 410px;
-	--newspack-ui-width-xs: 300px;
+	--newspack-ui-width-2xl: 1216px;
+	--newspack-ui-width-xl: 904px;
+	--newspack-ui-width-l: 800px;
+	--newspack-ui-width-m: 592px;
+	--newspack-ui-width-s: 384px;
+	--newspack-ui-width-xs: 280px;
 	--newspack-ui-border-radius-2xl: 12px;
 	--newspack-ui-border-radius-xl: 10px;
 	--newspack-ui-border-radius-l: 8px;
@@ -250,8 +252,8 @@
 	--newspack-ui-border-radius-s: 4px;
 	--newspack-ui-border-radius-xs: 3px;
 	--newspack-ui-border-radius-2xs: 2px;
-	--newspack-ui-width-content: 720px;
-	--newspack-ui-width-sidebar: 300px;
+	--newspack-ui-width-content: 800px;
+	--newspack-ui-width-sidebar: 280px;
 	--newspack-ui-radius-control: 8px;
 	--newspack-ui-radius-button: 8px;
 	--newspack-ui-field-radius: 8px;
@@ -301,6 +303,7 @@
 	--newspack-ui-color-btn-brand-on: var(--newspack-ui-color-neutral-0);
 	--newspack-ui-color-brand-text: var(--newspack-ui-color-primary-60);
 	--newspack-ui-color-btn-brand-text: var(--newspack-ui-color-brand-text);
+	--newspack-ui-color-link: var(--newspack-ui-color-text);
 }
 
 .dark {
@@ -483,6 +486,7 @@
 	--newspack-ui-color-btn-brand-on: var(--newspack-ui-color-neutral-0);
 	--newspack-ui-color-brand-text: var(--newspack-ui-color-primary-30);
 	--newspack-ui-color-btn-brand-text: #bfcfe9;
+	--newspack-ui-color-link: var(--newspack-ui-color-text);
 }
 .dark [data-slot="select-content"] {
 	--newspack-ui-color-surface: var(--newspack-ui-color-neutral-5);
@@ -725,7 +729,7 @@
 }
 
 @utility text-link {
-	color: var(--newspack-ui-color-text);
+	color: var(--newspack-ui-color-link);
 	font-weight: var(--newspack-ui-font-weight-medium);
 	text-decoration: underline;
 	text-decoration-color: color-mix(in oklab, currentcolor 50%, transparent);

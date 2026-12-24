@@ -1,5 +1,3 @@
-"use client"
-
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import * as JsxRuntime from 'react/jsx-runtime';
 import { chevronRightSmall, Icon, search as searchIcon } from '@wordpress/icons';

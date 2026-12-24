@@ -37,7 +37,7 @@ Reading the address before it is taken out works only for an embed whose wrapper
 
 Sets which elements and attributes a Lite Site article keeps. Everything else is stripped. Use it when a block's markup depends on a tag or a data attribute that the default list removes, for example a script of its own that reads `data-` attributes.
 
-It runs just before `wp_kses()`, after scripts and styles are removed and figures that hold an image become placeholders. Additions can't bring those back. The article template also passes the result through `wp_kses_post()`, so that function sets the outer limit of what reaches a page.
+It runs just before `wp_kses()`, after scripts and styles are removed and figures that hold an image become placeholders. Additions can't bring those back. They also can't keep `iframe`, `math`, `noembed`, `noframes`, `noscript`, `plaintext`, `svg`, `template`, `textarea`, `title` or `xmp`, because Lite Site removes those tags first. The article template also passes the result through `wp_kses_post()`, so that function sets the outer limit of what reaches a page.
 
 | Argument | Type | Description |
 | --- | --- | --- |

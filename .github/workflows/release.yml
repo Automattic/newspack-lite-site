@@ -7,6 +7,14 @@ on:
       - alpha
       - 'hotfix/**'
       - 'epic/**'
+    # The docs site publishes from `release`, so a docs-only push there must not
+    # rerun the plugin release or the WordPress.org upload.
+    paths-ignore:
+      - 'site/**'
+      - 'AGENTS.md'
+  # Retries a release that didn't run. The path filter also skips empty commits,
+  # so one of those can't start it.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -22,6 +30,14 @@ jobs:
     secrets:
       GIT_COMMITTER_TOKEN: ${{ secrets.GIT_COMMITTER_TOKEN }}
       NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+  release-wporg:
+    if: github.ref == 'refs/heads/release'
+    needs: release
+    uses: ./.github/workflows/release-wporg.yml
+    secrets:
+      WP_ORG_USERNAME: ${{ secrets.WP_ORG_USERNAME }}
+      WP_ORG_PASSWORD: ${{ secrets.WP_ORG_PASSWORD }}
 
   post-release:
     if: github.ref == 'refs/heads/release'

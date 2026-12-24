@@ -1,5 +1,5 @@
 === Newspack Lite Site ===
-Contributors: automattic
+Contributors: automattic, leogermani, thomasguillot, laurelfulford, miguelpeixe, tiffehr, rtcamp
 Requires at least: 6.6
 Tested up to: 7.2
 Requires PHP: 8.0
@@ -17,6 +17,8 @@ Lite Site creates a stripped-down, text-only version of your site. A typical art
 Lite Site pages are plain HTML with inline styles. There is no theme, no block runtime and no tracking script, and images load only when a reader taps to see them.
 
 Readers reach the Lite Site at a path on your domain, such as `/lite/` or `/text/`.
+
+For guides and screenshots, see the [Lite Site documentation](https://lite-site.space.fast/).
 
 = Features =
 
@@ -36,7 +38,7 @@ Lite Site is part of Newspack, a suite of tools that helps news organizations pu
 
 == Installation ==
 
-1. Upload and activate the plugin.
+1. Go to Plugins > Add Plugin, search for "Newspack Lite Site", install it, and activate it.
 2. Go to Lite Site > Settings.
 3. Check Enable Lite Site and click Save.
 4. Visit `/lite/` on your site.
@@ -81,4 +83,4 @@ Lite Site connects to these services only when you set them up:
 
 == Changelog ==
 
-See https://github.com/Automattic/newspack-lite-site/releases
+See the [release notes on GitHub](https://github.com/Automattic/newspack-lite-site/releases).
