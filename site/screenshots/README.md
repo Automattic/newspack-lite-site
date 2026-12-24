@@ -60,7 +60,7 @@ The seed creates, and marks as its own:
 - Three pages for the theme's menus: Donate, Newsletters and About Us, each with the first paragraph of the Gazette's own page.
 - The Gazette's menus: Primary (the six sections the posts use, in the Gazette's order), Secondary (Donate, Newsletters and About Us, in the green strip above the masthead) and Social (Facebook, Instagram, Bluesky and YouTube).
 - Block widgets: Support local reporting, Latest stories and Get it by email in the sidebar, and the Gazette's tagline in the footer.
-- A must-use plugin, `wp-content/mu-plugins/newspack-ls-screenshots.php`, copied from `fakes.php`. It answers the demo feeds' scheduled imports and Import Now with the result `content.json` gives each feed, serves the fonts of Lite Site and the theme from this folder in place of the Google Fonts stylesheets, blocks every request WordPress's HTTP API makes to a host other than the site itself, blocks all email, and gives every account a fixed avatar. It does nothing on a site the seed hasn't seeded.
+- A must-use plugin, `wp-content/mu-plugins/newspack-ls-screenshots.php`, copied from `fakes.php`. It answers the demo feeds' scheduled imports and Import Now with the result `content.json` gives each feed, serves the fonts of Lite Site and the theme from this folder in place of the Google Fonts stylesheets, blocks every request WordPress's HTTP API makes to a host other than the site itself (except plugin searches and downloads from WordPress.org), blocks all email, and gives every account a fixed avatar. It does nothing on a site the seed hasn't seeded.
 
 It also changes these settings, and keeps their old values to put back on removal: the site title and tagline, the active theme, the theme mods of the Newspack theme and of the theme it replaces, the Newspack theme's Additional CSS, the widgets, the front page (set to show the latest posts), the site logo, the site icon, the Lite Site settings and the list of RSS feeds. The Lite Site settings turn Lite Site on at `/lite/` with 10 posts a page, a footer with the Gazette's address, The Riverbend Gazette's green as the primary color, and Source Serif 4 from Google Fonts as the body font. Other plugins can react to a theme switch in ways removal can't undo.
 
@@ -109,7 +109,7 @@ Then name the image and give the site's address:
 npm run shot -- guides/rss-feeds-1 --site https://screenshots.local --url "wp-admin/admin.php?page=newspack-lite-site-rss#/feeds"
 ```
 
-1. Chrome opens at the page. The first time, the terminal asks for a username and password: use James Smith's, or set `WP_USER` and `WP_PASSWORD`. The browser loads only the site itself; requests to other hosts are blocked.
+1. Chrome opens at the page. The first time, the terminal asks for a username and password: use James Smith's, or set `WP_USER` and `WP_PASSWORD`. The browser loads only the site itself; requests to other hosts are blocked, except plugin images from WordPress.org.
 2. Get the page into the state the screenshot needs: open a drawer, hover over a status, scroll.
 3. To spotlight one element, hold Alt (Option on a Mac) and click it. It gets a dashed outline, which doesn't show in the image. On Linux desktops that use Alt-click to move windows, use `--spotlight` instead.
 4. Press Enter in the terminal.

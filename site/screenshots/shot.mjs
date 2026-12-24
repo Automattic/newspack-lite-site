@@ -50,6 +50,7 @@ const HIDE = `
 #wp-admin-bar-woocommerce-site-visibility-badge,
 #wp-admin-bar-wpseo-menu { display: none !important; }`;
 
+const PLUGIN_IMAGES = 'https://ps.w.org';
 const PLACEHOLDER_HOST = 'yourgroovydomain.com';
 const SWAP_PASSES = 5;
 
@@ -370,6 +371,7 @@ function blockOtherHosts( context, site ) {
 		const url = new URL( route.request().url() );
 		if (
 			url.origin === site.origin ||
+			url.origin === PLUGIN_IMAGES ||
 			[ 'data:', 'blob:' ].includes( url.protocol )
 		) {
 			return route.continue();
