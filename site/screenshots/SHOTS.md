@@ -10,6 +10,15 @@ export SHOT_SITE=https://screenshots.local
 
 Each command opens Chrome with the page ready. Press Enter to capture, or add `--now` to capture without opening a window.
 
+## Installing from WordPress.org
+
+Seed the site, deactivate the plugin, then move its checkout (or the link to it) out of `wp-content/plugins`. Don't delete it from the Plugins screen: that deletes the checkout. The `--eval` replaces the account's avatar, which needs the plugin, and removes the ratings and install count, which change all the time.
+
+- `getting-started/install-the-plugin-1.webp`: Plugins > Add Plugin with Newspack Lite Site in the search results, spotlighted.<br>`npm run shot -- getting-started/install-the-plugin-1 --url "wp-admin/plugin-install.php?s=Newspack+Lite+Site&tab=search&type=term" --eval 'document.querySelectorAll("#wpadminbar .avatar").forEach((i) => { i.removeAttribute("srcset"); i.src = "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22%3E%3Crect width=%22100%25%22 height=%22100%25%22 fill=%22%23003DA5%22/%3E%3C/svg%3E"; }); document.querySelectorAll(".plugin-card-bottom").forEach((e) => e.remove())' --spotlight '.plugin-card-newspack-lite-site'`
+- `getting-started/install-the-plugin-2.webp`: The same card after installing, with the Activate button spotlighted. It installs the released plugin from WordPress.org.<br>`npm run shot -- getting-started/install-the-plugin-2 --url "wp-admin/plugin-install.php?s=Newspack+Lite+Site&tab=search&type=term" --eval 'document.querySelectorAll("#wpadminbar .avatar").forEach((i) => { i.removeAttribute("srcset"); i.src = "data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22%3E%3Crect width=%22100%25%22 height=%22100%25%22 fill=%22%23003DA5%22/%3E%3C/svg%3E"; }); document.querySelectorAll(".plugin-card-bottom").forEach((e) => e.remove())' --click '.plugin-card-newspack-lite-site .install-now' --wait 10000 --spotlight '.plugin-card-newspack-lite-site .activate-now'`
+
+Delete the copy it installed from `wp-content/plugins`, put the checkout back and activate it.
+
 ## Lite Site as it is right after activation
 
 Seed with `fresh` first: Lite Site is turned off and there are no RSS feeds.
