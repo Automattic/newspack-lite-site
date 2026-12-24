@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-15T13:44:35+00:00\n"
-"Project-Id-Version: Newspack Lite Site 0.3.0\n"
+"POT-Creation-Date: 2026-12-24T10:49:54+00:00\n"
+"Project-Id-Version: Newspack Lite Site 0.4.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-lite-site\n"
 "X-Domain: newspack-lite-site\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -67,27 +67,27 @@ msgstr ""
 msgid "By %s"
 msgstr ""
 
-#: includes/class-lite-site.php:2588
+#: includes/class-lite-site.php:2597
 msgid "Table, scrolls sideways"
 msgstr ""
 
 #. translators: %s: image alt text.
-#: includes/class-lite-site.php:3619
+#: includes/class-lite-site.php:3693
 #, php-format
 msgid "Image: %s"
 msgstr ""
 
-#: includes/class-lite-site.php:3622
+#: includes/class-lite-site.php:3696
 msgid "Image"
 msgstr ""
 
 #. translators: %s: image caption text
-#: includes/class-lite-site.php:3653
+#: includes/class-lite-site.php:3727
 #, php-format
 msgid "Caption: %s"
 msgstr ""
 
-#: includes/class-lite-site.php:3665
+#: includes/class-lite-site.php:3739
 msgid "Load image"
 msgstr ""
 
