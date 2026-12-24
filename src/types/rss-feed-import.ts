@@ -10,6 +10,7 @@ export interface LastResult {
 	failed?: number;
 	up_to_date?: boolean;
 	empty?: boolean;
+	previously_deleted?: number;
 	error?: string;
 	detail?: string;
 }
