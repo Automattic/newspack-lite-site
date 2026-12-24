@@ -2245,7 +2245,7 @@ class Lite_Site {
 		// Remove HTML comments. The single-token `.` with the `s` modifier stays
 		// linear on an unclosed `<!--`, where alternation-based patterns
 		// backtrack catastrophically and preg_replace returns null.
-		$content = self::or_original( preg_replace( '/<!--.*?-->/s', '', $content ), $content );
+		$content = self::or_original( preg_replace( '/<!--.*?--!?>/s', '', $content ), $content );
 
 		// Remove script and style tags along with their contents. wp_kses would
 		// strip the tags but leave raw CSS/JS behind as text. This runs before
@@ -2254,9 +2254,15 @@ class Lite_Site {
 		$content = self::or_original( preg_replace( '/<script.*?>.*?<\/script>/is', '', $content ), $content );
 		$content = self::or_original( preg_replace( '/<style.*?>.*?<\/style>/is', '', $content ), $content );
 
+		// This comes before the passes below because an unfinished tag would
+		// run on to the next `>` in them, and take the copy in between with it.
+		$content = self::remove_unfinished_markup( $content );
+
 		$content = self::unwrap_atomic_elements( $content );
 
 		$content = self::resolve_noscript_fallbacks( $content );
+
+		$content = self::unwrap_truncating_elements( $content );
 
 		// Clear the classes this plugin's own script acts on. This runs after
 		// the passes above because each of them can rewrite text: a comment
@@ -2358,9 +2364,12 @@ class Lite_Site {
 		 * own script relies on, such as data attributes. It runs just before
 		 * wp_kses(), after scripts and styles are removed and figures holding
 		 * an image are turned into placeholders, so additions can't bring
-		 * those back. The single template still passes the result through
-		 * wp_kses_post(), which bounds what reaches a lite single page; other
-		 * callers of clean_content() get exactly this list.
+		 * those back. Nor can they keep the tags that
+		 * unwrap_atomic_elements(), resolve_noscript_fallbacks() and
+		 * unwrap_truncating_elements() remove. The single template still
+		 * passes the result through wp_kses_post(), which bounds what reaches
+		 * a lite single page; other callers of clean_content() get exactly
+		 * this list.
 		 *
 		 * @param array $allowed_html Allowed elements and their attributes, in wp_kses() form.
 		 */
@@ -2617,6 +2626,73 @@ class Lite_Site {
 		}
 
 		return is_string( $original ) ? $original : '';
+	}
+
+	/**
+	 * Take out markup that never finishes, and keep the copy after it.
+	 *
+	 * From WordPress 7.2, wp_kses() drops the rest of the article when it meets
+	 * a tag or comment with no end. Posts do not have to be broken to contain
+	 * one: wptexturize() curls the closing quote of any attribute with a `>` in
+	 * it, so a link titled "Snow > rain" arrives here without its closing quote.
+	 *
+	 * A quoted value that seems to hold a tag counts as unfinished, because the
+	 * likelier reading is a missing quote that has run into the next tag.
+	 *
+	 * No `<` is left directly before a tag, so that a later pass that removes
+	 * the tag cannot join the `<` to the text after it and build a new one.
+	 *
+	 * @param string $html Post content.
+	 * @return string Content in which every tag ends.
+	 */
+	private static function remove_unfinished_markup( string $html ): string {
+		// Quotes only mark out a value straight after an `=`. Elsewhere, as in
+		// an unquoted value, they are ordinary characters.
+		$finished_tag = '<\/?[a-z](?:[^<>=]++'
+			. '|=\s*+"(?:[^"<]++|<(?![a-z\/!]))*+"'
+			. '|=\s*+\'(?:[^\'<]++|<(?![a-z\/!]))*+\''
+			. '|=(?!\s*+["\']))*+>';
+
+		// Finished tags are matched only to be skipped, so whatever the other
+		// alternatives match is unfinished. In order: a comment, a tag, a `</`
+		// that does not close a tag, and a `<`, `<?`, `<!` or `<!-` directly
+		// before another `<`. Browsers read that `</` as a comment, which hides
+		// the copy up to the next `>`.
+		$pattern = '/' . $finished_tag . '(*SKIP)(*FAIL)|<!--|<\/?[a-z][^<>]*+>?|<\/(?![a-z>])|<(?:\?|!-?)?(?=<)/i';
+
+		return self::or_original(
+			preg_replace_callback(
+				$pattern,
+				static function ( array $matches ): string {
+					// Without a quoted value it is more likely a less-than
+					// sign that belongs to the copy.
+					$is_markup = '<!--' === $matches[0] || preg_match( '/=\s*["\']/', $matches[0] );
+
+					return $is_markup ? '' : '&lt;' . substr( $matches[0], 1 );
+				},
+				$html
+			),
+			$html
+		);
+	}
+
+	/**
+	 * Remove the wrapper tags of elements that can end the article early.
+	 *
+	 * From WordPress 7.2, wp_kses() drops everything after one of these when it
+	 * is left open or its contents do not balance. Only the tags go: their
+	 * contents are cleaned like any other markup.
+	 *
+	 * This follows resolve_noscript_fallbacks(), which needs the noscript tags.
+	 *
+	 * @param string $html Post content.
+	 * @return string Content with those wrappers removed.
+	 */
+	private static function unwrap_truncating_elements( string $html ): string {
+		return self::or_original(
+			preg_replace( '/<\/?(?:noscript|svg|math|template|plaintext)\b[^>]*>/i', '', $html ),
+			$html
+		);
 	}
 
 	/**
@@ -3099,9 +3175,7 @@ class Lite_Site {
 
 		// IMG_TAG_PATTERN stops at the first '>', so a '>' inside a quoted
 		// attribute hands the parser a truncated tag it cannot read. Give the
-		// match back and let wp_kses() remove it, as it did before this pass
-		// existed. The outcome is the same either way; acting on half a tag is
-		// what this avoids.
+		// match back for wp_kses() to remove.
 		if ( ! $image['found'] ) {
 			return $matches[0];
 		}
