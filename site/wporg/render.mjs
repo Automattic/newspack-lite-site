@@ -20,10 +20,10 @@ async function launch() {
 	} );
 }
 
-async function screenshots( html, config, targets ) {
+async function screenshots( config, targets ) {
 	const browser = await launch();
 	try {
-		for ( const { scale, file } of targets ) {
+		for ( const { scale, file, html } of targets ) {
 			const context = await browser.newContext( {
 				viewport: { width: WIDTH, height: HEIGHT },
 				deviceScaleFactor: scale,
@@ -70,17 +70,24 @@ export async function render( { config, capture, outDir } ) {
 	const cropDrawHeight = Math.round( ( rect.height * config.crop.drawWidth ) / rect.width );
 	const cropped = await sharp( capture ).extract( rect ).png().toBuffer();
 	await assertWhiteGround( cropped, rect );
-	const html = bannerHtml( config, {
-		cropDataUri: `data:image/png;base64,${ cropped.toString( 'base64' ) }`,
-		cropDrawHeight,
-	} );
+	// Chrome blurs small text when it shrinks an image, so each size gets a crop already at its own pixels.
+	const htmlAt = async ( scale ) => {
+		const sized = await sharp( cropped )
+			.resize( config.crop.drawWidth * scale, cropDrawHeight * scale, { fit: 'fill' } )
+			.png()
+			.toBuffer();
+		return bannerHtml( config, {
+			cropDataUri: `data:image/png;base64,${ sized.toString( 'base64' ) }`,
+			cropDrawHeight,
+		} );
+	};
 
 	await mkdir( outDir, { recursive: true } );
 	const banners = [
-		{ scale: 1, file: join( outDir, 'banner-772x250.png' ) },
-		{ scale: 2, file: join( outDir, 'banner-1544x500.png' ) },
+		{ scale: 1, file: join( outDir, 'banner-772x250.png' ), html: await htmlAt( 1 ) },
+		{ scale: 2, file: join( outDir, 'banner-1544x500.png' ), html: await htmlAt( 2 ) },
 	];
-	await screenshots( html, config, banners );
+	await screenshots( config, banners );
 
 	const svg = iconSvg( { path: config.markPath } );
 	const svgFile = join( outDir, 'icon.svg' );
