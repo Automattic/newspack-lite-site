@@ -95,4 +95,4 @@ The full and lite versions of an article are two separate pages, so no single fr
 
 Each stable release uploads these files. To publish changed ones sooner, run the "Deploy to WordPress.org" workflow by hand from the Actions tab.
 
-WordPress.org shows the new assets once they are committed, without a release. Screenshot captions come from the `== Screenshots ==` list in `readme.txt`, matched by number, so update that list in the same pass when you add, remove or reorder a screenshot.
+Screenshot captions come from the `== Screenshots ==` list in `readme.txt`, matched by number, so update that list in the same pass when you add, remove or reorder a screenshot.

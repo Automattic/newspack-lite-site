@@ -236,7 +236,7 @@ const steps: { title: string; href: string; body: ReactNode }[] = [
 	{
 		title: 'Install the plugin',
 		href: '/docs/getting-started/install-the-plugin/',
-		body: 'Download the zip file, upload it in Plugins and activate it.',
+		body: 'Search for “Newspack Lite Site” in Plugins, install it and activate it.',
 	},
 	{
 		title: 'Turn on Lite Site',
