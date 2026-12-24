@@ -128,6 +128,9 @@ add_filter(
 add_filter(
 	'pre_http_request',
 	function ( $response, $args, $url ) {
+		if ( str_starts_with( $url, 'https://api.wordpress.org/plugins/info/' ) || str_starts_with( $url, 'https://downloads.wordpress.org/plugin/' ) ) {
+			return $response;
+		}
 		$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
 		if ( strtolower( (string) wp_parse_url( home_url(), PHP_URL_HOST ) ) !== $host ) {
 			return new WP_Error( 'newspack_ls_screenshots_blocked', 'Blocked on the screenshot site.' );
