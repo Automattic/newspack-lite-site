@@ -22,6 +22,7 @@ export const NAV_LINKS: NavLink[] = [
 	{ href: '/', text: 'Home', section: '/' },
 	{ href: '/docs/', text: 'Docs', section: '/docs/', drawer: 'tree' },
 	{ href: '/about/', text: 'About', section: '/about/' },
+	{ href: 'https://wordpress.org/plugins/newspack-lite-site/', text: 'WordPress.org', external: true },
 	{ href: 'https://github.com/Automattic/newspack-lite-site', text: 'GitHub', external: true },
 ];
 
@@ -48,6 +49,12 @@ export const DOCS_SIDEBAR = true;
  * scheme. Keep it equal to Tailwind's `md` breakpoint, which the header's classes use.
  */
 export const MOBILE_MENU_QUERY = '(width < 48rem)';
+
+/**
+ * Whether the site has a search. With `false` the header has no Search button, the mobile menu
+ * and the docs drawer have no search field, and Ctrl or Cmd+K does nothing.
+ */
+export const SEARCH = true;
 
 /** The static search index the docs search reads. */
 export const SEARCH_INDEX = '/api/search';

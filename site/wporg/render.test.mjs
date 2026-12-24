@@ -47,6 +47,7 @@ async function fixture( ground = '#ffffff' ) {
 		headlineSize: 32,
 		description: 'A text-only version of your site for slow connections, traffic spikes and emergencies.',
 		leftWidth: 320,
+		colors: shipped.colors,
 		frame: shipped.frame,
 		crop: { left: 'L', right: 'R', top: 'page', drawWidth: 360, frameHeight: 186 },
 	};
@@ -71,14 +72,16 @@ test( 'render writes the five listing assets at the right sizes', async () => {
 	assert.ok( files.some( ( f ) => f.endsWith( 'icon.svg' ) ) );
 } );
 
-test( 'the window border ends at x=731 and leaves a white gap to the banner edge', async () => {
+test( 'the window ends at x=731 and the ground color fills the banner to its edge', async () => {
 	const { dir, capture, config } = await fixture();
 	const out = join( dir, 'out' );
 	await render( { config, capture, outDir: out } );
 	const banner = join( out, 'banner-772x250.png' );
-	assert.equal( await pixel( banner, 731, 125 ), 'e0e0e0' );
-	for ( let x = 732; x <= 771; x++ ) {
-		assert.equal( await pixel( banner, x, 125 ), 'ffffff', `x=${ x }` );
+	assert.equal( await pixel( banner, 731, 125 ), 'cccccc' );
+	for ( const [ x, y ] of [ [ 0, 0 ], [ 771, 0 ], [ 0, 249 ], [ 340, 125 ] ] ) {
+		const color = await pixel( banner, x, y );
+		const [ r, g, b ] = [ 0, 2, 4 ].map( ( i ) => parseInt( color.slice( i, i + 2 ), 16 ) );
+		assert.ok( b > 140 && r < 10 && g < 70, `${ x },${ y } is the ground color` );
 	}
 } );
 
