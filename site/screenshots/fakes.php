@@ -7,9 +7,9 @@
  * at made-up hosts, with the result each feed is meant to show. Serves the
  * fonts of Lite Site and the theme from this folder in place of the font
  * provider's stylesheets.
- * Blocks every request WordPress's HTTP API makes to another host, and all
- * email, and gives every account a fixed avatar. Does nothing on a site the
- * seed hasn't seeded.
+ * Blocks every request WordPress's HTTP API makes to another host (except
+ * plugin searches and downloads from WordPress.org), and all email, and gives
+ * every account a fixed avatar. Does nothing on a site the seed hasn't seeded.
  *
  * @package newspack-lite-site
  */
