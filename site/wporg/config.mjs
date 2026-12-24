@@ -5,7 +5,7 @@ const MARK =
  * Lite Site listing config. The mark is the feather from public/favicon.svg.
  * `crop` holds the selectors that frame the screenshot, the ones the capture
  * records with --boxes, and the margin (CSS px) that widens the crop past them so
- * the window shows more of the article.
+ * the list keeps some space on each side.
  */
 export default {
 	name: 'Lite Site',
@@ -13,13 +13,14 @@ export default {
 	headline: { before: 'Keep your news ', accent: 'readable', after: ' when connections fail' },
 	headlineSize: 32,
 	description: 'A text-only version of your site for slow connections, traffic spikes and emergencies.',
-	leftWidth: 320,
+	leftWidth: 325,
+	colors: { ground: '#003da5', ink: '#fff', muted: '#dfe7f4', accent: '#9fb6dd', mark: '#fff' },
 	frame: { x: 372, y: 30, width: 360, window: { host: 'yourgroovydomain.com', path: '/lite/' } },
 	crop: {
 		left: 'body',
 		right: 'body',
 		top: 'page',
-		margin: 200,
+		margin: 72,
 		drawWidth: 360,
 		frameHeight: 186,
 	},
