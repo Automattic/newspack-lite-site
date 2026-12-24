@@ -18,8 +18,6 @@ Seed with `fresh` first: Lite Site is turned off and there are no RSS feeds.
 wp eval-file wp-content/plugins/newspack-lite-site/site/screenshots/seed.php fresh
 ```
 
-- `getting-started/install-the-plugin-1.webp`: Plugins > Add Plugin with Upload Plugin open; the upload form is spotlighted.<br>`npm run shot -- getting-started/install-the-plugin-1 --url 'wp-admin/plugin-install.php?tab=upload' --spotlight '.upload-plugin .wp-upload-form'`
-- `getting-started/install-the-plugin-2.webp`: Plugins screen with Newspack Lite Site active; its row is spotlighted.<br>`npm run shot -- getting-started/install-the-plugin-2 --url 'wp-admin/plugins.php?plugin_status=active' --spotlight 'tr[data-slug="newspack-lite-site"]'`
 - `getting-started/install-the-plugin-3.webp`: The Lite Site menu in the admin sidebar, with RSS and Settings, spotlighted.<br>`npm run shot -- getting-started/install-the-plugin-3 --url 'wp-admin/admin.php?page=newspack-lite-site' --spotlight '#toplevel_page_newspack-lite-site'`
 - `getting-started/turn-on-lite-site-1.webp`: Lite Site > Settings > General, with Enable Lite Site checked and spotlighted.<br>`npm run shot -- getting-started/turn-on-lite-site-1 --url 'wp-admin/admin.php?page=newspack-lite-site' --click 'internal:label="Enable Lite Site"s' --spotlight '.components-checkbox-control:has-text("Enable Lite Site")'`
 - `getting-started/turn-on-lite-site-2.webp`: The same screen, with the Save button spotlighted.<br>`npm run shot -- getting-started/turn-on-lite-site-2 --url 'wp-admin/admin.php?page=newspack-lite-site' --click 'internal:label="Enable Lite Site"s' --spotlight '.newspack-page__header-actions button:has-text("Save")'`
@@ -93,14 +91,8 @@ The screenshots for the WordPress.org listing live in `.wordpress-org/` at the r
 
 The full and lite versions of an article are two separate pages, so no single frame shows both; the screenshots show the lite one.
 
-- `../.wordpress-org/banner-772x250.png`, `banner-1544x500.png`, `icon.svg`, `icon-128x128.png` and `icon-256x256.png`: The listing banner and icon. The banner shows the top of the same Lite Site article inside a browser window drawn by the banner template. Capture the article logged out into a temporary file, recording the box of `body`, the article column, then render the five files from it. The renderer widens the crop past the column (`crop.margin` in `site/wporg/config.mjs`), so the window shows the opening paragraph as well as the title.<br>`npm run shot -- home/wporg-banner-1 --url lite/ --logged-out --click 'text=Kettle River flood:' --now --out "${TMPDIR:-/tmp}/ls-article.png" --boxes body`<br>`npm run wporg -- --capture "${TMPDIR:-/tmp}/ls-article.png"`
+- `../.wordpress-org/banner-772x250.png`, `banner-1544x500.png`, `icon.svg`, `icon-128x128.png` and `icon-256x256.png`: The listing banner and icon. The banner is Newspack blue, so its edges show on WordPress.org's white page, with the Lite Site homepage at /lite/ inside a browser window drawn by the banner template. Capture the homepage logged out into a temporary file, recording the box of `body`, the list's column, then render the five files from it. The renderer widens the crop past the column (`crop.margin` in `site/wporg/config.mjs`), so the list has some space on each side.<br>`npm run shot -- home/wporg-banner-1 --url lite/ --logged-out --now --out "${TMPDIR:-/tmp}/ls-home.png" --boxes body`<br>`npm run wporg -- --capture "${TMPDIR:-/tmp}/ls-home.png"`
 
-The release workflow does not upload these files. Whenever they change, copy the files in `.wordpress-org/` into the `assets/` folder of the plugin's SVN checkout, then run these from the checkout's root before committing:
+Each stable release uploads these files. To publish changed ones sooner, run the "Deploy to WordPress.org" workflow by hand from the Actions tab.
 
-```bash
-svn add --force assets
-svn propset svn:mime-type image/png assets/*.png
-svn propset svn:mime-type image/svg+xml assets/icon.svg
-```
-
-WordPress.org shows the new assets once they are committed, without a release. Screenshot captions come from the `== Screenshots ==` list in `readme.txt`, matched by number, so update that list in the same pass when you add, remove or reorder a screenshot.
+Screenshot captions come from the `== Screenshots ==` list in `readme.txt`, matched by number, so update that list in the same pass when you add, remove or reorder a screenshot.
