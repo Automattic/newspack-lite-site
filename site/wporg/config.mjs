@@ -5,7 +5,7 @@ const MARK =
  * Lite Site listing config. The mark is the feather from public/favicon.svg.
  * `crop` holds the selectors that frame the screenshot, the ones the capture
  * records with --boxes, and the margin (CSS px) that widens the crop past them so
- * the window shows more of the article.
+ * the list keeps some space on each side.
  */
 export default {
 	name: 'Lite Site',
@@ -20,7 +20,7 @@ export default {
 		left: 'body',
 		right: 'body',
 		top: 'page',
-		margin: 200,
+		margin: 72,
 		drawWidth: 360,
 		frameHeight: 186,
 	},
