@@ -10,13 +10,18 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { filterSortAndPaginate, type Action, type RenderModalProps, type View } from '@wordpress/dataviews';
 
 /**
+ * External dependencies.
+ */
+import DataViews from 'newspack-components/dist/esm/dataviews';
+
+/**
  * Internal dependencies.
  */
-import { InlineFiltersDataViews } from './InlineFiltersDataViews';
-import { type CountLabel } from './CountFooter';
 import { DeleteFeedModal } from './DeleteFeedModal';
 import { type Feed, type FeedsListProps } from '../types/rss-feed-import';
 import { DEFAULT_VIEW, FEED_FIELDS } from '../utils/feeds-dataview';
+
+const FIT_COLUMNS = [ 'status', 'last_run', 'next_run' ];
 
 /**
  * Renders the scheduled RSS feeds table with sortable columns.
@@ -25,7 +30,14 @@ import { DEFAULT_VIEW, FEED_FIELDS } from '../utils/feeds-dataview';
  * An active feed can also be imported from the row, which is the only way to pull a feed in before its next scheduled
  * run.
  */
-export const FeedsList = ( { feeds, onEdit, onDelete, onImport, isImporting, countLabel }: FeedsListProps & { countLabel?: CountLabel } ) => {
+export const FeedsList = ( {
+	feeds,
+	onEdit,
+	onDelete,
+	onImport,
+	isImporting,
+	countLabel,
+}: FeedsListProps & { countLabel?: ( count: number, formattedCount: string ) => string } ) => {
 	const [ view, setView ] = useState< View >( DEFAULT_VIEW );
 
 	const actions: Action< Feed >[] = useMemo(
@@ -72,33 +84,21 @@ export const FeedsList = ( { feeds, onEdit, onDelete, onImport, isImporting, cou
 
 	const { data: processedData, paginationInfo } = useMemo( () => filterSortAndPaginate( feeds, view, FEED_FIELDS ), [ feeds, view ] );
 
-	const autoColumns = ( false === view.showTitle ? 0 : 1 ) + ( view.fields ?? [] ).filter( id => 'status' !== id ).length;
-	const hasStatus = ( view.fields ?? [] ).includes( 'status' );
-
 	return (
-		<div
-			className="newspack-lite-feeds-table"
-			style={
-				{
-					'--newspack-lite-feeds-columns': autoColumns,
-					...( false === view.showTitle ? { '--newspack-lite-feeds-url-min-width': '0px' } : {} ),
-					...( hasStatus ? {} : { '--newspack-lite-feeds-status-width': '0px' } ),
-				} as React.CSSProperties
-			}
-		>
-			<InlineFiltersDataViews
-				data={ processedData }
-				fields={ FEED_FIELDS }
-				view={ view }
-				onChangeView={ setView }
-				getItemId={ ( item: Feed ) => item.id }
-				paginationInfo={ paginationInfo }
-				actions={ actions }
-				onClickItem={ onEdit }
-				isItemClickable={ () => true }
-				defaultLayouts={ { table: {} } }
-				countLabel={ countLabel }
-			/>
-		</div>
+		<DataViews
+			data={ processedData }
+			fields={ FEED_FIELDS }
+			view={ view }
+			onChangeView={ setView }
+			getItemId={ ( item: Feed ) => item.id }
+			paginationInfo={ paginationInfo }
+			actions={ actions }
+			onClickItem={ onEdit }
+			isItemClickable={ () => true }
+			defaultLayouts={ { table: {} } }
+			countLabel={ countLabel }
+			fitColumns={ FIT_COLUMNS }
+			inlineFilters
+		/>
 	);
 };

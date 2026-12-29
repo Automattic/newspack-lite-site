@@ -8,29 +8,31 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from '@wordpress/element';
 import { Button, Notice, Snackbar } from '@wordpress/components';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { type Action, type RenderModalProps, type View } from '@wordpress/dataviews';
+import { DataViews as CoreDataViews, type Action, type RenderModalProps, type View } from '@wordpress/dataviews';
 import { Link, Stack, Text } from '@wordpress/ui';
 
 /**
  * External dependencies.
  */
 import { type MouseEvent } from 'react';
+import DataViews from 'newspack-components/dist/esm/dataviews';
 import Waiting from 'newspack-components/dist/esm/waiting';
+import { formatCount } from 'newspack-components/dist/esm/breadcrumbs/format-count';
 
 /**
  * Internal dependencies.
  */
 import { getMutationMessage, useEntries } from '../hooks/useEntries';
-import { InlineFiltersDataViews } from '../components/InlineFiltersDataViews';
 import { DeleteEntriesModal } from '../components/DeleteEntriesModal';
 import { DEFAULT_VIEW, getEntryFields } from '../utils/entries-dataview';
-import { formatCount } from '../utils/format-count';
 import { type RssEntry } from '../types/rss-entries';
 import { type RssTabProps } from '../types/rss';
 
 const countLabel = ( count: number, formatted: string ) =>
 	/* translators: %s: number of RSS entries. */
 	sprintf( _n( '%s RSS entry', '%s RSS entries', count, 'newspack-lite-site' ), formatted );
+
+const FIT_COLUMNS = [ 'status' ];
 
 const rssEntries = window.newspackLiteSite?.rssEntries;
 
@@ -235,7 +237,7 @@ export const RssEntriesApp = ( {
 		);
 	} else {
 		content = (
-			<InlineFiltersDataViews
+			<DataViews
 				data={ entries }
 				fields={ fields }
 				view={ view }
@@ -246,7 +248,21 @@ export const RssEntriesApp = ( {
 				defaultLayouts={ { table: {} } }
 				isLoading={ isFetching }
 				countLabel={ countLabel }
-			/>
+				fitColumns={ FIT_COLUMNS }
+			>
+				<Stack direction="row" justify="space-between" align="flex-start" gap="xs" className="dataviews__view-actions">
+					<Stack direction="row" align="center" gap="sm" wrap="wrap" className="dataviews__search">
+						<CoreDataViews.Search />
+						<CoreDataViews.Filters />
+					</Stack>
+					<Stack direction="row" align="center" gap="xs" className="newspack-dataviews__view-config">
+						<CoreDataViews.LayoutSwitcher />
+						<CoreDataViews.ViewConfig />
+					</Stack>
+				</Stack>
+				<CoreDataViews.Layout />
+				<DataViews.Footer />
+			</DataViews>
 		);
 	}
 

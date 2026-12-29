@@ -15,6 +15,7 @@ import { __ } from '@wordpress/i18n';
 import Router from 'newspack-components/dist/esm/proxied-imports/router';
 import Page from 'newspack-components/dist/esm/page';
 import TabbedNavigation from 'newspack-components/dist/esm/tabbed-navigation';
+import { formatCount } from 'newspack-components/dist/esm/breadcrumbs/format-count';
 
 /**
  * Internal dependencies.
@@ -23,7 +24,6 @@ import { RssEntriesApp } from './RssEntriesApp';
 import { RssImportApp, feedsCountLabel } from './RssImportApp';
 import { FeedDrawer } from '../components/FeedDrawer';
 import { useFeedsTab } from '../hooks/useFeedsTab';
-import { formatCount } from '../utils/format-count';
 import { type RssTab, type RssTabHeader } from '../types/rss';
 
 const { HashRouter, useHistory, useLocation } = Router;

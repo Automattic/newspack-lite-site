@@ -6,13 +6,14 @@
  * WordPress dependencies.
  */
 import { __ } from '@wordpress/i18n';
-import { dateI18n, getDate, getSettings } from '@wordpress/date';
 import { decodeEntities } from '@wordpress/html-entities';
 import { type Field, type View } from '@wordpress/dataviews';
 
 /**
  * External dependencies.
  */
+import CellList from 'newspack-components/dist/esm/cell-list';
+import { formatSiteDateTime } from 'newspack-components/dist/esm/dataviews/format-date';
 import StatusIndicator from 'newspack-components/dist/esm/status-indicator';
 
 /**
@@ -111,7 +112,15 @@ export function getEntryFields( editUrl: string ): Field< RssEntry >[] {
 			getValue: ( { item } ) => ( item.categories ?? [] ).map( String ),
 			render: ( { item } ) => {
 				const names = ( item.categories ?? [] ).map( id => categories.find( cat => cat.id === id )?.name ).filter( Boolean );
-				return names.length ? names.join( ', ' ) : '—';
+				return names.length ? (
+					<CellList>
+						{ names.map( name => (
+							<span key={ name }>{ name }</span>
+						) ) }
+					</CellList>
+				) : (
+					'—'
+				);
 			},
 		},
 		{
@@ -123,7 +132,15 @@ export function getEntryFields( editUrl: string ): Field< RssEntry >[] {
 			getValue: ( { item } ) => ( item.tags ?? [] ).map( String ),
 			render: ( { item } ) => {
 				const names = ( item.tags ?? [] ).map( id => tags.find( tag => tag.value === String( id ) )?.label ).filter( Boolean );
-				return names.length ? names.join( ', ' ) : '—';
+				return names.length ? (
+					<CellList>
+						{ names.map( name => (
+							<span key={ name }>{ name }</span>
+						) ) }
+					</CellList>
+				) : (
+					'—'
+				);
 			},
 		},
 		{
@@ -143,10 +160,7 @@ export function getEntryFields( editUrl: string ): Field< RssEntry >[] {
 			label: __( 'Date', 'newspack-lite-site' ),
 			enableSorting: true,
 			getValue: ( { item } ) => item.date,
-			render: ( { item } ) => {
-				const { formats } = getSettings();
-				return <span className="newspack-dataviews__date">{ dateI18n( `${ formats.date } ${ formats.time }`, getDate( item.date ) ) }</span>;
-			},
+			render: ( { item } ) => <span className="newspack-dataviews__date">{ formatSiteDateTime( item.date ) }</span>,
 		},
 	];
 }
