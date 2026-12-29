@@ -1,6 +1,6 @@
 === Newspack Lite Site ===
 Contributors: automattic, leogermani, thomasguillot, laurelfulford, miguelpeixe, tiffehr, rtcamp
-Requires at least: 6.6
+Requires at least: 7.0
 Tested up to: 7.2
 Requires PHP: 8.0
 Stable tag: trunk
