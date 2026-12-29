@@ -5,7 +5,6 @@
 /**
  * WordPress dependencies.
  */
-import { dateI18n, getSettings } from '@wordpress/date';
 import { __, _n, sprintf } from '@wordpress/i18n';
 
 /**
@@ -13,16 +12,6 @@ import { __, _n, sprintf } from '@wordpress/i18n';
  */
 import { type LastResult } from '../types/rss-feed-import';
 import { type CategoryData } from '../types/settings';
-
-/**
- * Convert a Unix timestamp to a date/time string in the site's date format, time format and timezone.
- *
- * @param ts Unix timestamp in seconds.
- */
-export function formatUnixTimestamp( ts: number ): string {
-	const { formats } = getSettings();
-	return dateI18n( `${ formats.date } ${ formats.time }`, ts * 1000 );
-}
 
 /**
  * Format a last_result object into a human-readable summary string.

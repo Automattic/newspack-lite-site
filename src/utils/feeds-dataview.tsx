@@ -6,19 +6,21 @@
  * WordPress dependencies.
  */
 import { __ } from '@wordpress/i18n';
-import { Badge, Stack } from '@wordpress/ui';
+import { Stack } from '@wordpress/ui';
 import { type Field } from '@wordpress/dataviews';
 
 /**
  * External dependencies.
  */
+import { formatSiteDateTime } from 'newspack-components/dist/esm/dataviews/format-date';
+import StatusBadge from 'newspack-components/dist/esm/status-badge';
 import TooltipBadge from 'newspack-components/dist/esm/tooltip-badge';
 
 /**
  * Internal dependencies.
  */
 import { type Feed } from '../types/rss-feed-import';
-import { formatLastResult, formatUnixTimestamp } from './formatters';
+import { formatLastResult } from './formatters';
 import { UserRow } from '../components/UserRow';
 
 const intervals = window.newspackLiteSite?.intervals ?? [];
@@ -58,11 +60,7 @@ export const FEED_FIELDS: Field< Feed >[] = [
 		label: __( 'RSS Feed', 'newspack-lite-site' ),
 		enableSorting: true,
 		enableGlobalSearch: true,
-		render: ( { item } ) => (
-			<strong className="newspack-lite-feed-url" title={ item.feed_url }>
-				{ item.feed_url }
-			</strong>
-		),
+		render: ( { item } ) => <strong className="newspack-lite-feed-url">{ item.feed_url }</strong>,
 	},
 	{
 		id: 'status',
@@ -94,13 +92,9 @@ export const FEED_FIELDS: Field< Feed >[] = [
 				);
 			}
 			return 'active' === status ? (
-				<Badge className="newspack-status-badge" intent="stable">
-					{ __( 'Active', 'newspack-lite-site' ) }
-				</Badge>
+				<StatusBadge status="active">{ __( 'Active', 'newspack-lite-site' ) }</StatusBadge>
 			) : (
-				<Badge className="newspack-status-badge" intent="draft">
-					{ __( 'Inactive', 'newspack-lite-site' ) }
-				</Badge>
+				<StatusBadge status="draft">{ __( 'Inactive', 'newspack-lite-site' ) }</StatusBadge>
 			);
 		},
 	},
@@ -142,7 +136,7 @@ export const FEED_FIELDS: Field< Feed >[] = [
 			const result = item.last_result;
 			return (
 				<Stack render={ <span /> } direction="column" gap="xs">
-					<span>{ formatUnixTimestamp( item.last_run ) }</span>
+					<span className="newspack-dataviews__date">{ formatSiteDateTime( item.last_run ) }</span>
 					{ result && ! result.error && <span className="newspack-lite-feed-result">{ formatLastResult( result ) }</span> }
 				</Stack>
 			);
@@ -152,6 +146,6 @@ export const FEED_FIELDS: Field< Feed >[] = [
 		id: 'next_run',
 		label: __( 'Next Run', 'newspack-lite-site' ),
 		enableSorting: true,
-		render: ( { item } ) => ( item.next_run ? formatUnixTimestamp( item.next_run ) : '—' ),
+		render: ( { item } ) => ( item.next_run ? <span className="newspack-dataviews__date">{ formatSiteDateTime( item.next_run ) }</span> : '—' ),
 	},
 ];

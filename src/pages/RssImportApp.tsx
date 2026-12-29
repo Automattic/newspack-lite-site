@@ -102,7 +102,7 @@ export const RssImportApp = ( {
 	}
 
 	return (
-		<div className="newspack-lite-rss-sections newspack-lite-feeds">
+		<div className="newspack-lite-rss-sections">
 			{ cronDisabled && (
 				<Notice status="warning" isDismissible={ false } spokenMessage="">
 					{ __(

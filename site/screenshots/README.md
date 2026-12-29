@@ -211,7 +211,7 @@ The script also captures without waiting when it isn't run from a terminal.
 ### Selector tips
 
 - Posts' addresses include their date on sites with date-based permalinks, which changes with every seed, so open a Lite Site article from the Lite Site homepage with `--click` rather than by its address.
-- To reach one feed or entry in a list, scope the selector to its row by something only that row shows, such as `tr:has-text("kettlewatershed.example")` for a feed's address or the entry's title, then add the control: `tr:has-text("...") button:has-text("Edit")`.
+- To reach one feed or entry in a list, scope the selector to its row by something only that row shows, such as `tr:has-text("kettlewatershed.example")` for a feed's address or the entry's title, then add the control, such as `tr:has-text("...") button[aria-label="Actions"]` for the row's actions menu.
 - Playwright's `:text-is()` doesn't match menu items whose text sits in a child element. Use `:has-text()`, or `:has(:text-is("..."))`.
 - A bare `[role="menuitem"]` or `[role="menu"]` also matches hidden elements in the admin bar. Scope it, for example `[role="menu"]:has-text("View Original")`.
 
