@@ -45,7 +45,7 @@
 	"dependencies": {
 		"@wordpress/dataviews": "^22.0.0",
 		"@wordpress/ui": "^0.26.0",
-		"newspack-components": "~4.12.1",
+		"newspack-components": "~4.14.2",
 		"react-router-dom": "^5.3.4"
 	},
 	"devDependencies": {
@@ -84,7 +84,7 @@
 			"@wordpress/i18n": "$@wordpress/i18n",
 			"@wordpress/icons": "$@wordpress/icons",
 			"@wordpress/keycodes": "^4.55.0",
-			"newspack-icons": "~1.4.0",
+			"newspack-icons": "~1.5.1",
 			"@wordpress/url": "^4.55.0"
 		}
 	}
