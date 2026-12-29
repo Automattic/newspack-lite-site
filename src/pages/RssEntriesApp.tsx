@@ -145,7 +145,6 @@ export const RssEntriesApp = ( {
 			{
 				id: 'edit-entry',
 				label: __( 'Edit', 'newspack-lite-site' ),
-				isPrimary: true,
 				isEligible: item => 'trash' !== item.status,
 				callback: items => {
 					window.location.href = `${ editUrl }?post=${ items[ 0 ].id }&action=edit`;
