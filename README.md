@@ -5,7 +5,7 @@
 | Detail | Value |
 | --- | --- |
 | From | [Newspack](https://newspack.com/) and [Emergency Mode for News](https://emergencymode.news/) |
-| Requires at least | ![WordPress](https://img.shields.io/badge/WordPress-6.6%2B-blue.svg) |
+| Requires at least | ![WordPress](https://img.shields.io/badge/WordPress-7.0%2B-blue.svg) |
 | Tested up to | ![WordPress](https://img.shields.io/badge/WordPress-7.2-blue.svg) |
 | Requires PHP | ![PHP](https://img.shields.io/badge/PHP-8.0%2B-blue.svg) |
 | Requires Node.js (to build) | ![Node.js](https://img.shields.io/badge/Node.js-LTS-blue.svg) |
