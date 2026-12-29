@@ -32,8 +32,6 @@ const countLabel = ( count: number, formatted: string ) =>
 	/* translators: %s: number of RSS entries. */
 	sprintf( _n( '%s RSS entry', '%s RSS entries', count, 'newspack-lite-site' ), formatted );
 
-const FIT_COLUMNS = [ 'status' ];
-
 const rssEntries = window.newspackLiteSite?.rssEntries;
 
 function getInitialView(): View {
@@ -248,7 +246,6 @@ export const RssEntriesApp = ( {
 				defaultLayouts={ { table: {} } }
 				isLoading={ isFetching }
 				countLabel={ countLabel }
-				fitColumns={ FIT_COLUMNS }
 			>
 				<Stack direction="row" justify="space-between" align="flex-start" gap="xs" className="dataviews__view-actions">
 					<Stack direction="row" align="center" gap="sm" wrap="wrap" className="dataviews__search">

@@ -21,7 +21,7 @@ import { DeleteFeedModal } from './DeleteFeedModal';
 import { type Feed, type FeedsListProps } from '../types/rss-feed-import';
 import { DEFAULT_VIEW, FEED_FIELDS } from '../utils/feeds-dataview';
 
-const FIT_COLUMNS = [ 'status', 'last_run', 'next_run' ];
+const FIT_COLUMNS = [ 'last_run', 'next_run' ];
 
 /**
  * Renders the scheduled RSS feeds table with sortable columns.
