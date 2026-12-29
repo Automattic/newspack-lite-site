@@ -77,22 +77,6 @@ body.newspack-lite-admin-header {
 	}
 }
 
-.newspack-lite-feeds table.dataviews-view-table {
-
-	tr .dataviews-item-actions .components-button:not(.dataviews-all-actions-button) {
-		opacity: 1;
-	}
-
-	.dataviews-item-actions > .components-button:nth-child(2):not(.dataviews-all-actions-button) {
-		color: var(--wpds-color-foreground-interactive-error, #{$alert-red});
-
-		&:hover:not(:disabled),
-		&:active:not(:disabled) {
-			color: var(--wpds-color-foreground-interactive-error-active, #{$alert-red});
-		}
-	}
-}
-
 .newspack-lite-delete-feed-url {
 	margin-block: 0 var(--wpds-dimension-gap-lg, #{$grid-unit-20});
 	overflow-wrap: anywhere;

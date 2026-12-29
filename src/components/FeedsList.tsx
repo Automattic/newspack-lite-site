@@ -26,9 +26,8 @@ const FIT_COLUMNS = [ 'status', 'last_run', 'next_run' ];
 /**
  * Renders the scheduled RSS feeds table with sortable columns.
  *
- * Each row has Edit and Delete buttons, the feed URL opens the editor, and Delete also works on several selected rows.
- * An active feed can also be imported from the row, which is the only way to pull a feed in before its next scheduled
- * run.
+ * Each row has an actions menu with Edit and Delete, the feed URL opens the editor, and Delete also works on several
+ * selected rows. An active feed can also be imported from the menu, which pulls a feed in before its next scheduled run.
  */
 export const FeedsList = ( {
 	feeds,
@@ -45,7 +44,6 @@ export const FeedsList = ( {
 			{
 				id: 'edit-feed',
 				label: __( 'Edit', 'newspack-lite-site' ),
-				isPrimary: true,
 				callback: ( items: Feed[] ) => onEdit( items[ 0 ] ),
 			},
 			{
@@ -71,7 +69,6 @@ export const FeedsList = ( {
 								_n( 'Delete %d RSS Feed', 'Delete %d RSS Feeds', items.length, 'newspack-lite-site' ),
 								items.length
 							),
-				isPrimary: true,
 				isDestructive: true,
 				supportsBulk: true,
 				RenderModal: ( props: RenderModalProps< Feed > ) => (
