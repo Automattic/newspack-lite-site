@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-29T15:39:34+00:00\n"
+"POT-Creation-Date: 2026-12-29T18:11:32+00:00\n"
 "Project-Id-Version: Newspack Lite Site 0.4.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/newspack-lite-site\n"
 "X-Domain: newspack-lite-site\n"
@@ -40,7 +40,7 @@ msgstr ""
 
 #: includes/class-lite-site-settings.php:402
 #: includes/class-lite-site-settings.php:403
-#: dist/index.js:28
+#: dist/index.js:31
 msgid "RSS"
 msgstr ""
 
@@ -101,7 +101,7 @@ msgstr ""
 
 #: includes/class-post-type.php:53
 #: includes/class-post-type.php:54
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Add RSS Entry"
 msgstr ""
 
@@ -384,7 +384,7 @@ msgstr[1] ""
 
 #: dist/index.js:9
 #: dist/index.js:12
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Categories"
 msgstr ""
 
@@ -430,7 +430,7 @@ msgid "Include subcategories"
 msgstr ""
 
 #: dist/index.js:12
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Tags"
 msgstr ""
 
@@ -519,7 +519,7 @@ msgid "Added after the built-in styles, so your rules can override them. Every r
 msgstr ""
 
 #: dist/index.js:12
-#: dist/index.js:27
+#: dist/index.js:30
 msgid "(opens in a new tab)"
 msgstr ""
 
@@ -612,13 +612,13 @@ msgid "Couldn't save settings. Try again."
 msgstr ""
 
 #: dist/index.js:12
-#: dist/index.js:27
+#: dist/index.js:30
 msgid "Save"
 msgstr ""
 
 #: dist/index.js:12
-#: dist/index.js:21
 #: dist/index.js:24
+#: dist/index.js:27
 msgid "Fetching…"
 msgstr ""
 
@@ -627,7 +627,7 @@ msgid "Settings saved."
 msgstr ""
 
 #. translators: %d: number of entries
-#: dist/index.js:13
+#: dist/index.js:14
 #, js-format
 msgid "%d entry moved to the trash."
 msgid_plural "%d entries moved to the trash."
@@ -635,7 +635,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of entries
-#: dist/index.js:14
+#: dist/index.js:15
 #, js-format
 msgid "%d entry restored."
 msgid_plural "%d entries restored."
@@ -643,18 +643,12 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of entries
-#: dist/index.js:15
+#: dist/index.js:16
 #, js-format
 msgid "%d entry permanently deleted."
 msgid_plural "%d entries permanently deleted."
 msgstr[0] ""
 msgstr[1] ""
-
-#. translators: 1: number of items on this page, 2: total number of items with their name, e.g. "616 newsletters".
-#: dist/index.js:16
-#, js-format
-msgid "%1$s of %2$s"
-msgstr ""
 
 #: dist/index.js:16
 msgid "Permanently delete this entry? This can't be undone."
@@ -669,35 +663,35 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: dist/index.js:17
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "(no title)"
 msgstr ""
 
 #: dist/index.js:17
-#: dist/index.js:22
-#: dist/index.js:27
+#: dist/index.js:25
+#: dist/index.js:30
 msgid "Cancel"
 msgstr ""
 
 #: dist/index.js:17
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Delete Permanently"
 msgstr ""
 
 #. translators: %s: number of RSS entries.
-#: dist/index.js:18
+#: dist/index.js:21
 #, js-format
 msgid "%s RSS entry"
 msgid_plural "%s RSS entries"
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/index.js:18
+#: dist/index.js:21
 msgid "Couldn't load RSS entries. Reload the page to try again."
 msgstr ""
 
 #. translators: 1: number of entries that failed, 2: total number of entries
-#: dist/index.js:19
+#: dist/index.js:22
 #, js-format
 msgid "%1$d of %2$d entry couldn't be moved to the trash."
 msgid_plural "%1$d of %2$d entries couldn't be moved to the trash."
@@ -705,7 +699,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: number of entries that failed, 2: total number of entries
-#: dist/index.js:20
+#: dist/index.js:23
 #, js-format
 msgid "%1$d of %2$d entry couldn't be restored."
 msgid_plural "%1$d of %2$d entries couldn't be restored."
@@ -713,165 +707,165 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: number of entries that failed, 2: total number of entries
-#: dist/index.js:21
+#: dist/index.js:24
 #, js-format
 msgid "%1$d of %2$d entry couldn't be deleted."
 msgid_plural "%1$d of %2$d entries couldn't be deleted."
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Undo"
 msgstr ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Published"
 msgstr ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Draft"
 msgstr ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Pending"
 msgstr ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Scheduled"
 msgstr ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Private"
 msgstr ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Trash"
 msgstr ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Title"
 msgstr ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Feed"
 msgstr ""
 
-#: dist/index.js:21
-#: dist/index.js:22
-#: dist/index.js:27
+#: dist/index.js:24
+#: dist/index.js:25
+#: dist/index.js:30
 msgid "Author"
 msgstr ""
 
-#: dist/index.js:21
-#: dist/index.js:22
-#: dist/index.js:27
+#: dist/index.js:24
+#: dist/index.js:25
+#: dist/index.js:30
 msgid "Status"
 msgstr ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Date"
 msgstr ""
 
-#: dist/index.js:21
-#: dist/index.js:22
+#: dist/index.js:24
+#: dist/index.js:25
 msgid "Edit"
 msgstr ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "View on Lite Site"
 msgstr ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "View Original"
 msgstr ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Move to Trash"
 msgstr ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Restore"
 msgstr ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Entries appear here after the first import."
 msgstr ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Go to Feeds"
 msgstr ""
 
-#: dist/index.js:21
+#: dist/index.js:24
 msgid "Delete this RSS feed? It stops importing, and the entries it already imported stay on the site."
 msgstr ""
 
 #. translators: %d: number of RSS feeds
-#: dist/index.js:22
+#: dist/index.js:25
 #, js-format
 msgid "Delete %d RSS feed? It stops importing, and the entries it already imported stay on the site."
 msgid_plural "Delete %d RSS feeds? They stop importing, and the entries they already imported stay on the site."
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/index.js:22
+#: dist/index.js:25
 msgid "Delete"
 msgstr ""
 
-#: dist/index.js:22
+#: dist/index.js:25
 msgid "RSS Feed"
 msgstr ""
 
-#: dist/index.js:22
-#: dist/index.js:27
+#: dist/index.js:25
+#: dist/index.js:30
 msgid "Active"
 msgstr ""
 
-#: dist/index.js:22
-#: dist/index.js:27
+#: dist/index.js:25
+#: dist/index.js:30
 msgid "Inactive"
 msgstr ""
 
-#: dist/index.js:22
+#: dist/index.js:25
 msgid "Error"
 msgstr ""
 
-#: dist/index.js:22
-#: dist/index.js:27
+#: dist/index.js:25
+#: dist/index.js:30
 msgid "Use Import Now to try again."
 msgstr ""
 
-#: dist/index.js:22
-#: dist/index.js:27
+#: dist/index.js:25
+#: dist/index.js:30
 msgid "Frequency"
 msgstr ""
 
-#: dist/index.js:22
+#: dist/index.js:25
 msgid "Author Name"
 msgstr ""
 
-#: dist/index.js:22
+#: dist/index.js:25
 msgid "Last Run"
 msgstr ""
 
-#: dist/index.js:22
+#: dist/index.js:25
 msgid "Never"
 msgstr ""
 
-#: dist/index.js:22
+#: dist/index.js:25
 msgid "Next Run"
 msgstr ""
 
-#: dist/index.js:22
-#: dist/index.js:27
+#: dist/index.js:25
+#: dist/index.js:30
 msgid "Import Now"
 msgstr ""
 
-#: dist/index.js:22
+#: dist/index.js:25
 msgid "Delete RSS Feed"
 msgstr ""
 
 #. translators: %d: number of RSS feeds.
-#: dist/index.js:23
+#: dist/index.js:26
 #, js-format
 msgid "Delete %d RSS Feed"
 msgid_plural "Delete %d RSS Feeds"
@@ -879,132 +873,132 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: number of RSS feeds.
-#: dist/index.js:24
+#: dist/index.js:27
 #, js-format
 msgid "%s RSS feed"
 msgid_plural "%s RSS feeds"
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/index.js:24
+#: dist/index.js:27
 msgid "No RSS feeds yet"
 msgstr ""
 
-#: dist/index.js:24
+#: dist/index.js:27
 msgid "Import posts from another site's RSS feed on a schedule. Each new item is published on the Lite Site as an RSS entry."
 msgstr ""
 
-#: dist/index.js:24
 #: dist/index.js:27
-#: dist/index.js:28
+#: dist/index.js:30
+#: dist/index.js:31
 msgid "Add RSS Feed"
 msgstr ""
 
-#: dist/index.js:24
+#: dist/index.js:27
 msgid "WP-Cron is turned off on this site, so RSS feeds import on schedule only when a server cron job runs WordPress scheduled events. If you're not sure one is set up, ask your host."
 msgstr ""
 
-#: dist/index.js:24
+#: dist/index.js:27
 msgid "Learn more about WP-Cron"
 msgstr ""
 
 #. translators: %s: the drawer's title.
-#: dist/index.js:27
+#: dist/index.js:30
 msgid "Choose an author"
 msgstr ""
 
-#: dist/index.js:27
+#: dist/index.js:30
 msgid "RSS Feed URL"
 msgstr ""
 
-#: dist/index.js:27
+#: dist/index.js:30
 msgid "How often new items are imported from this RSS feed."
 msgstr ""
 
-#: dist/index.js:27
+#: dist/index.js:30
 msgid "The previous author can no longer be assigned. Choose another author."
 msgstr ""
 
-#: dist/index.js:27
+#: dist/index.js:30
 msgid "Imported entries are published under this author."
 msgstr ""
 
-#: dist/index.js:27
+#: dist/index.js:30
 msgid "Inactive feeds stop importing until you set them back to Active. An import that's already running will finish."
 msgstr ""
 
-#: dist/index.js:27
+#: dist/index.js:30
 msgid "Open Feed URL"
 msgstr ""
 
-#: dist/index.js:27
+#: dist/index.js:30
 msgid "Edit RSS Feed"
 msgstr ""
 
-#: dist/index.js:27
+#: dist/index.js:30
 msgid "Couldn't load RSS feeds. Reload the page to try again."
 msgstr ""
 
-#: dist/index.js:27
+#: dist/index.js:30
 msgid "RSS feed added."
 msgstr ""
 
-#: dist/index.js:27
+#: dist/index.js:30
 msgid "Couldn't add the RSS feed. Try again."
 msgstr ""
 
-#: dist/index.js:27
+#: dist/index.js:30
 msgid "RSS feed updated."
 msgstr ""
 
-#: dist/index.js:27
+#: dist/index.js:30
 msgid "Couldn't update the RSS feed. Try again."
 msgstr ""
 
-#: dist/index.js:27
+#: dist/index.js:30
 msgid "RSS feed deleted."
 msgstr ""
 
 #. translators: %d: number of RSS feeds deleted.
-#: dist/index.js:28
+#: dist/index.js:31
 #, js-format
 msgid "%d RSS feed deleted."
 msgid_plural "%d RSS feeds deleted."
 msgstr[0] ""
 msgstr[1] ""
 
-#: dist/index.js:28
+#: dist/index.js:31
 msgid "Couldn't delete the RSS feed. Try again."
 msgstr ""
 
-#: dist/index.js:28
+#: dist/index.js:31
 msgid "Couldn't delete the RSS feeds. Try again."
 msgstr ""
 
-#: dist/index.js:28
+#: dist/index.js:31
 msgid "RSS feed imported."
 msgstr ""
 
-#: dist/index.js:28
+#: dist/index.js:31
 msgid "Couldn't import the RSS feed. Try again."
 msgstr ""
 
-#: dist/index.js:28
+#: dist/index.js:31
 msgid "This RSS feed no longer exists."
 msgstr ""
 
-#: dist/index.js:28
+#: dist/index.js:31
 msgid "Entries"
 msgstr ""
 
-#: dist/index.js:28
+#: dist/index.js:31
 msgid "Feeds"
 msgstr ""
 
-#: dist/index.js:28
+#: dist/index.js:31
 msgid "Review, edit and remove the posts imported from RSS feeds."
 msgstr ""
 
-#: dist/index.js:28
+#: dist/index.js:31
 msgid "Set which RSS feeds to import and how often each one runs."
 msgstr ""
