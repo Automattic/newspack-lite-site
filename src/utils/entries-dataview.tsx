@@ -52,6 +52,19 @@ export function getStatusOptions(): Array< { value: EntryStatus; label: string; 
 	];
 }
 
+function renderTermList( terms: Array< { id: number; name?: string } > ) {
+	const named = terms.filter( term => term.name );
+	return named.length ? (
+		<CellList>
+			{ named.map( term => (
+				<span key={ term.id }>{ term.name }</span>
+			) ) }
+		</CellList>
+	) : (
+		'—'
+	);
+}
+
 /**
  * Build the field definitions for the RSS Entries table.
  *
@@ -111,16 +124,8 @@ export function getEntryFields( editUrl: string ): Field< RssEntry >[] {
 			filterBy: { operators: [ 'isAny' ], isPrimary: false },
 			getValue: ( { item } ) => ( item.categories ?? [] ).map( String ),
 			render: ( { item } ) => {
-				const names = ( item.categories ?? [] ).map( id => categories.find( cat => cat.id === id )?.name ).filter( Boolean );
-				return names.length ? (
-					<CellList>
-						{ names.map( name => (
-							<span key={ name }>{ name }</span>
-						) ) }
-					</CellList>
-				) : (
-					'—'
-				);
+				const terms = ( item.categories ?? [] ).map( id => ( { id, name: categories.find( cat => cat.id === id )?.name } ) );
+				return renderTermList( terms );
 			},
 		},
 		{
@@ -131,16 +136,8 @@ export function getEntryFields( editUrl: string ): Field< RssEntry >[] {
 			filterBy: { operators: [ 'isAny' ], isPrimary: false },
 			getValue: ( { item } ) => ( item.tags ?? [] ).map( String ),
 			render: ( { item } ) => {
-				const names = ( item.tags ?? [] ).map( id => tags.find( tag => tag.value === String( id ) )?.label ).filter( Boolean );
-				return names.length ? (
-					<CellList>
-						{ names.map( name => (
-							<span key={ name }>{ name }</span>
-						) ) }
-					</CellList>
-				) : (
-					'—'
-				);
+				const terms = ( item.tags ?? [] ).map( id => ( { id, name: tags.find( tag => tag.value === String( id ) )?.label } ) );
+				return renderTermList( terms );
 			},
 		},
 		{
