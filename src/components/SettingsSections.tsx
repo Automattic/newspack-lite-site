@@ -15,8 +15,7 @@ import { __ } from '@wordpress/i18n';
  * External dependencies.
  */
 import Divider from 'newspack-components/dist/esm/divider';
-import Grid from 'newspack-components/dist/esm/grid';
-import SectionHeader from 'newspack-components/dist/esm/section-header';
+import { SplitSection } from 'newspack-components/dist/esm/split-section';
 
 /**
  * Internal dependencies.
@@ -27,7 +26,7 @@ import { type SettingsSection, type SiteSettings } from '../types/settings';
  * Renders named settings sections, each with its title and description on the
  * left and its fields on the right, separated by full-width dividers.
  *
- * Each field gets its own DataForm so the column's Stack gap spaces the fields.
+ * Each field gets its own DataForm so the column's gap spaces the fields.
  * Boolean fields render as a bare CheckboxControl, since the DataForm field wrapper
  * adds a minimum height that leaves a gap below a checkbox.
  *
@@ -55,9 +54,9 @@ export const SettingsSections = ( {
 		{ sections.map( ( section, index ) => (
 			<Fragment key={ section.id }>
 				{ index > 0 && <Divider alignment="full-width" variant="tertiary" /> }
-				<Grid columns={ 2 } gutter={ 32 } noMargin>
-					<SectionHeader heading={ 2 } noMargin title={ section.title } description={ section.description } />
-					<Stack direction="column" gap="xl">
+				<SplitSection.Root>
+					<SplitSection.Header heading={ 2 } title={ section.title } description={ section.description } />
+					<SplitSection.Content>
 						{ section.fields.map( fieldId => {
 							const field = fields.find( ( { id } ) => id === fieldId );
 							if ( field?.type === 'boolean' ) {
@@ -117,8 +116,8 @@ export const SettingsSections = ( {
 							}
 							return dataForm;
 						} ) }
-					</Stack>
-				</Grid>
+					</SplitSection.Content>
+				</SplitSection.Root>
 			</Fragment>
 		) ) }
 	</div>

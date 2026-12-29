@@ -1,8 +1,7 @@
 declare module '*.scss';
 declare module 'newspack-components/dist/esm/page';
 declare module 'newspack-components/dist/esm/tabbed-navigation';
-declare module 'newspack-components/dist/esm/grid';
-declare module 'newspack-components/dist/esm/section-header';
+declare module 'newspack-components/dist/esm/split-section';
 declare module 'newspack-components/dist/esm/divider';
 declare module 'newspack-components/dist/esm/text-control';
 declare module 'newspack-components/dist/esm/hooks/use-unsaved-changes-dialog';
