@@ -20,24 +20,41 @@ class Test_RSS_Importer_Backslashes extends Lite_Site_TestCase {
 	const FEED_URL = 'http://93.184.216.34/feed.xml';
 
 	/**
-	 * Import a stubbed feed item, checking first for an earlier import of it.
-	 *
-	 * @param array $props Feed item properties.
-	 * @return string The import result.
+	 * Remove the files the featured image test adds.
 	 */
-	private function import( array $props ) {
-		$item = new Lite_Site_Test_Feed_Item( $props );
+	public function tear_down() {
+		$this->remove_added_uploads();
+		parent::tear_down();
+	}
 
-		return self::invoke_private(
-			RSS_Importer::class,
-			'import_item',
-			[
-				$item,
-				self::FEED_URL,
-				self::factory()->user->create( [ 'role' => 'administrator' ] ),
-				self::invoke_private( RSS_Importer::class, 'get_existing_guids', [ [ $item ] ] ),
-			]
-		);
+	/**
+	 * Run an import of a feed that holds one item.
+	 *
+	 * @param string $guid    Item GUID.
+	 * @param string $title   Item title.
+	 * @param string $content Item content.
+	 * @return array|WP_Error The import result.
+	 */
+	private function import_feed( $guid, $title, $content ) {
+		$body  = '<?xml version="1.0"?><rss version="2.0"><channel><title>Test</title><link>http://93.184.216.34/</link><description>Test</description>'
+			. '<item><title>' . esc_xml( $title ) . '</title><guid isPermaLink="false">' . esc_xml( $guid ) . '</guid><description>' . esc_xml( $content ) . '</description></item>'
+			. '</channel></rss>';
+		$serve = static function () use ( $body ) {
+			return [
+				'headers'  => [ 'content-type' => 'application/rss+xml' ],
+				'body'     => $body,
+				'response' => [
+					'code'    => 200,
+					'message' => 'OK',
+				],
+			];
+		};
+
+		add_filter( 'pre_http_request', $serve );
+		$result = RSS_Importer::run_import( self::FEED_URL, self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		remove_filter( 'pre_http_request', $serve );
+
+		return $result;
 	}
 
 	/**
@@ -61,16 +78,8 @@ class Test_RSS_Importer_Backslashes extends Lite_Site_TestCase {
 		$title   = 'Where to find C:\new\reports';
 		$content = '<p>Open C:\new\reports, then \\\\server\share.</p>';
 
-		$this->assertSame(
-			'imported',
-			$this->import(
-				[
-					'id'      => 'backslashes-in-text',
-					'title'   => $title,
-					'content' => $content,
-				]
-			)
-		);
+		$result = $this->import_feed( 'backslashes-in-text', $title, $content );
+		$this->assertSame( 1, $result['imported'], 'The item should be imported.' );
 
 		$entry = $this->entries()[0];
 		$this->assertSame( $title, $entry->post_title, 'The title should be stored as the feed sent it.' );
@@ -81,14 +90,14 @@ class Test_RSS_Importer_Backslashes extends Lite_Site_TestCase {
 	 * An item whose GUID has a backslash is recognized on the next import.
 	 */
 	public function test_guid_with_a_backslash_is_imported_once() {
-		$props = [
-			'id'      => 'newsroom\story\123',
-			'title'   => 'A story',
-			'content' => '<p>Text.</p>',
-		];
+		$guid = 'newsroom\story\123';
 
-		$this->assertSame( 'imported', $this->import( $props ) );
-		$this->assertSame( 'exists', $this->import( $props ), 'The second import should find the first entry.' );
+		$first = $this->import_feed( $guid, 'A story', '<p>Text.</p>' );
+		$this->assertSame( 1, $first['imported'], 'The first import should add the item.' );
+
+		$second = $this->import_feed( $guid, 'A story', '<p>Text.</p>' );
+		$this->assertSame( 0, $second['imported'], 'The second import should add nothing.' );
+		$this->assertTrue( $second['up_to_date'], 'The second import should find the first entry.' );
 		$this->assertCount( 1, $this->entries() );
 	}
 
@@ -112,13 +121,14 @@ class Test_RSS_Importer_Backslashes extends Lite_Site_TestCase {
 		};
 		add_filter( 'pre_http_request', $serve, 10, 2 );
 
-		$this->import(
+		$item = new Lite_Site_Test_Feed_Item(
 			[
 				'id'      => 'backslashes-in-image-title',
 				'title'   => $title,
 				'content' => '<p>Text.</p><img src="http://93.184.216.34/image.jpg">',
 			]
 		);
+		self::invoke_private( RSS_Importer::class, 'import_item', [ $item, self::FEED_URL, self::factory()->user->create( [ 'role' => 'administrator' ] ) ] );
 		remove_filter( 'pre_http_request', $serve );
 
 		$image = get_post( get_post_thumbnail_id( $this->entries()[0] ) );
