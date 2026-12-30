@@ -906,8 +906,9 @@ class RSS_Importer {
 			$date = current_time( 'mysql' );
 		}
 
-		// WordPress removes a level of backslashes from what it is given here and
-		// in the calls below, so slash each value to store it as it was filtered.
+		// WordPress removes a level of backslashes from the values it stores, so the
+		// title, content and GUID are slashed to keep them as they were filtered.
+		// URLs are not: esc_url_raw() leaves no backslashes to lose.
 		$post_id = wp_insert_post(
 			wp_slash(
 				[
