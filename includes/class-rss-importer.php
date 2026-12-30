@@ -28,6 +28,25 @@ class RSS_Importer {
 	const FEEDS_OPTION_NAME = 'newspack_lite_site_rss_importer';
 
 	/**
+	 * The option name for the record of entries deleted for good. Kept apart
+	 * from the feed configurations so that saving a feed from the admin screens
+	 * cannot drop it.
+	 *
+	 * One option per deletion, named with this prefix plus the md5 of the
+	 * item's GUID, holding the ID of the feed that recorded it.
+	 *
+	 * A row each rather than one shared row, because the admin screen sends a
+	 * bulk delete as concurrent requests and a shared row would keep only the
+	 * last write. The record is read across every feed, because deduplication
+	 * already treats a GUID as the identity of an item rather than of one
+	 * feed's copy of it. The feed ID is kept so that adding a feed can drop
+	 * what an earlier copy of the same URL recorded, which is the one way back
+	 * for an item deleted by mistake. See get_existing_guids() and
+	 * rest_add_feed().
+	 */
+	const DELETED_GUID_OPTION_PREFIX = 'newspack_lite_site_rss_deleted_';
+
+	/**
 	 * Transient key prefix for per-RSS-feed import locks.
 	 */
 	const LOCK_PREFIX = 'nls_rss_importing_';
@@ -49,12 +68,27 @@ class RSS_Importer {
 	const MAX_ITEMS_PER_RUN = 50;
 
 	/**
+	 * How many deleted items to remember in total.
+	 *
+	 * A feed carries a few dozen items, so this holds many times the length of
+	 * every feed a site is likely to run. Past the cap the oldest deletion is
+	 * forgotten, and an item still carried by a feed at that point would be
+	 * imported again. The deletions dropped first are the oldest, whose items
+	 * a feed has most likely stopped listing, so a larger cap makes that both
+	 * rarer and less likely to matter. The rows are not autoloaded and are
+	 * read by exact name, so the only cost that grows with the cap is the row
+	 * count taken while pruning.
+	 */
+	const MAX_DELETED_GUIDS = 10000;
+
+	/**
 	 * Initialize the importer functionality.
 	 */
 	public static function init() {
 		add_action( self::CRON_HOOK, [ __CLASS__, 'run_scheduled_import' ] );
 		add_filter( 'cron_schedules', [ __CLASS__, 'register_cron_intervals' ] ); // phpcs:ignore WordPress.WP.CronInterval.CronSchedulesInterval
 		add_action( 'rest_api_init', [ __CLASS__, 'register_rest_routes' ] );
+		add_action( 'before_delete_post', [ __CLASS__, 'remember_deleted_entry' ], 10, 2 );
 	}
 
 	/**
@@ -324,6 +358,16 @@ class RSS_Importer {
 		}
 
 		self::save_feeds( $feeds );
+
+		// After the feed list is saved, and after the scheduling failure above
+		// returns, so a request that does not add the feed leaves the record
+		// alone. Those entries suppress items for every feed, so dropping them
+		// on a failed add would let live feeds re-import retracted items.
+		//
+		// This is the only place the record is cleared. Removing a feed leaves
+		// it, because a retracted item is retracted whoever carried it, and
+		// other feeds may still be listing it.
+		self::forget_deleted_guids( $feed_id );
 
 		return self::rest_feeds_response( $feeds );
 	}
@@ -602,6 +646,209 @@ class RSS_Importer {
 	}
 
 	/**
+	 * Look up which of these GUIDs have been deleted for good.
+	 *
+	 * Only the rows for the GUIDs asked about are read, in one query, so the
+	 * cost follows the size of the batch and not the size of the record. A row
+	 * whose value is not a feed ID is skipped, so a hand-edited or half-written
+	 * row costs that one suppression and raises nothing inside the deletion
+	 * hook, where it would stop an editor deleting anything.
+	 *
+	 * Read from the table, and deliberately not through `get_option()`. An
+	 * option read is answered from the shared `notoptions` cache key before
+	 * the options cache or the table, and priming writes every name it does
+	 * not find into that one key. Almost none of these names exist, so the
+	 * import would fill that key with GUID hashes, and a write to it that
+	 * lost another request's change would leave a hash marked absent while
+	 * its row existed. That would hand a deleted item back as a published
+	 * entry, which is the failure this record exists to prevent.
+	 *
+	 * @param string[] $hashes md5 hashes of the GUIDs to look up.
+	 * @return array<string, string> Map of md5( GUID ) to the feed ID that recorded it.
+	 */
+	private static function get_deleted_guids( array $hashes ): array {
+		if ( empty( $hashes ) ) {
+			return [];
+		}
+
+		global $wpdb;
+
+		$names = array_map(
+			static function ( $hash ) {
+				return self::DELETED_GUID_OPTION_PREFIX . $hash;
+			},
+			$hashes
+		);
+
+		$placeholders = implode( ', ', array_fill( 0, count( $names ), '%s' ) );
+		$sql          = "SELECT option_name, option_value FROM {$wpdb->options} WHERE option_name IN ( $placeholders )";
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		$rows = $wpdb->get_results( $wpdb->prepare( $sql, $names ) );
+
+		$deleted = [];
+		$offset  = strlen( self::DELETED_GUID_OPTION_PREFIX );
+
+		foreach ( $rows as $row ) {
+			if ( is_string( $row->option_value ) && 1 === preg_match( '/^[a-f0-9]{32}$/', $row->option_value ) ) {
+				$deleted[ substr( $row->option_name, $offset ) ] = $row->option_value;
+			}
+		}
+
+		return $deleted;
+	}
+
+	/**
+	 * Record one deleted entry.
+	 *
+	 * Each deletion is its own option row, which is what makes a bulk delete
+	 * safe: the admin screen sends those deletions as concurrent requests, and
+	 * a single shared row would lose every write but the last. Separate rows
+	 * do not contend, and adding a hash to the record is idempotent, so no
+	 * lock is needed. Stored without autoload: only an import reads them.
+	 *
+	 * @param string $hash    md5 of the item's GUID.
+	 * @param string $feed_id The feed that recorded it.
+	 */
+	private static function save_deleted_guid( string $hash, string $feed_id ): void {
+		global $wpdb;
+
+		$name = self::DELETED_GUID_OPTION_PREFIX . $hash;
+
+		// Asked of the table for the reason given on the read above: a
+		// `get_option()` miss writes this name into the shared `notoptions`
+		// cache key, and nothing here needs that key populated.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$exists = (bool) $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM {$wpdb->options} WHERE option_name = %s", $name ) );
+
+		// Recording an item that is already in the record moves it to the end
+		// of the order, so the cap forgets the older deletions first.
+		// `option_id` is assigned when a row is inserted, so moving a row
+		// means replacing it.
+		if ( $exists ) {
+			delete_option( $name );
+		}
+
+		add_option( $name, $feed_id, '', false );
+
+		self::prune_deleted_guids();
+	}
+
+	/**
+	 * Drop the oldest records once the cap is passed.
+	 *
+	 * `option_id` is an auto-increment, so it orders the records by when they
+	 * were first written without anything else having to carry a timestamp.
+	 */
+	private static function prune_deleted_guids(): void {
+		global $wpdb;
+
+		$prefix = $wpdb->esc_like( self::DELETED_GUID_OPTION_PREFIX ) . '%';
+
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$count = (int) $wpdb->get_var(
+			$wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s", $prefix )
+		);
+
+		if ( $count <= self::MAX_DELETED_GUIDS ) {
+			return;
+		}
+
+		$stale = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id ASC LIMIT %d",
+				$prefix,
+				$count - self::MAX_DELETED_GUIDS
+			)
+		);
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+		foreach ( $stale as $name ) {
+			delete_option( $name );
+		}
+	}
+
+	/**
+	 * Drop what one feed recorded.
+	 *
+	 * Called only when a feed is added, so that adding a URL back imports it
+	 * afresh however the previous copy left. Removing a feed deliberately does
+	 * not call this: the feed recorded against a deletion is whichever feed's
+	 * import created the entry, and every other feed carrying the item was
+	 * deduplicated away and appears nowhere, so dropping a removed feed's
+	 * deletions would hand the item back to feeds still listing it.
+	 *
+	 * Deletions recorded by other feeds are kept either way: a retracted item
+	 * is retracted whoever carried it.
+	 *
+	 * @param string $feed_id The feed ID.
+	 */
+	private static function forget_deleted_guids( string $feed_id ): void {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$names = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s AND option_value = %s",
+				$wpdb->esc_like( self::DELETED_GUID_OPTION_PREFIX ) . '%',
+				$feed_id
+			)
+		);
+
+		foreach ( $names as $name ) {
+			delete_option( $name );
+		}
+	}
+
+	/**
+	 * Remember an imported entry's GUID as it is deleted for good.
+	 *
+	 * Deduplication reads the GUIDs off the entries that still exist, and
+	 * permanent deletion takes the post meta with the post. Without this the
+	 * feed item looks new on the next run and comes back published, which
+	 * reads as the deletion not having worked. Trashing an entry needs no
+	 * record, since a trashed post still carries its meta.
+	 *
+	 * Hooked to `before_delete_post`, the last point at which the GUID and the
+	 * feed it came from can still be read.
+	 *
+	 * @param int           $post_id The post about to be deleted.
+	 * @param \WP_Post|null $post    The post object, when WordPress passes it.
+	 */
+	public static function remember_deleted_entry( int $post_id, ?\WP_Post $post = null ): void {
+		if ( ! $post instanceof \WP_Post ) {
+			// A zero id would make get_post() fall back to the post currently
+			// in the loop, which on a Lite Site entry page is an entry, and
+			// that would record an item nobody deleted.
+			if ( ! $post_id ) {
+				return;
+			}
+
+			$post = get_post( $post_id );
+		}
+
+		if ( ! $post || Post_Type::POST_TYPE !== $post->post_type ) {
+			return;
+		}
+
+		// Read from the post that was validated above, not from $post_id. The
+		// two can disagree when the hook is fired with arguments of someone
+		// else's choosing, and then the type check and the meta would be
+		// speaking about different posts.
+		$guid     = get_post_meta( $post->ID, '_rss_import_guid', true );
+		$feed_url = get_post_meta( $post->ID, '_rss_import_feed_url', true );
+
+		// An entry the importer did not create, or one whose meta is gone,
+		// carries nothing to record. Compared exactly, so that a GUID of "0"
+		// is still a GUID.
+		if ( ! is_string( $guid ) || '' === $guid || ! is_string( $feed_url ) || '' === $feed_url ) {
+			return;
+		}
+
+		self::save_deleted_guid( md5( $guid ), self::get_feed_id( $feed_url ) );
+	}
+
+	/**
 	 * Generate a feed ID from a URL.
 	 *
 	 * @param string $feed_url The RSS feed URL.
@@ -722,13 +969,17 @@ class RSS_Importer {
 	/**
 	 * Run the RSS import for a given RSS feed URL.
 	 *
-	 * Iterates feed items newest-first, importing each as a WordPress post.
-	 * Stops on first duplicate. Also stops if approaching the PHP
-	 * max_execution_time to avoid a fatal timeout.
+	 * Iterates feed items newest-first, importing each as a WordPress post. An
+	 * item already imported, or deleted for good, is counted and skipped; the
+	 * run continues rather than stopping at the first one. It does stop on the
+	 * per-run item limit, and if approaching the PHP max_execution_time to
+	 * avoid a fatal timeout.
 	 *
 	 * @param string $feed_url  The RSS feed URL to import from.
 	 * @param int    $author_id WordPress user ID to assign as post author.
-	 * @return array|\WP_Error Array with 'imported', 'failed' and 'up_to_date' keys (plus 'empty' for a feed with no items), or WP_Error on failure.
+	 * @return array|\WP_Error Array with 'imported', 'failed', 'up_to_date' and
+	 *                         'previously_deleted' keys (plus 'empty' for a feed
+	 *                         with no items), or WP_Error on failure.
 	 */
 	public static function run_import( $feed_url, $author_id = 0 ) {
 		if ( empty( $feed_url ) || ! self::is_safe_url( $feed_url ) ) {
@@ -759,17 +1010,19 @@ class RSS_Importer {
 
 			if ( empty( $items ) ) {
 				return [
-					'imported'   => 0,
-					'failed'     => 0,
-					'up_to_date' => true,
-					'empty'      => true,
+					'imported'           => 0,
+					'failed'             => 0,
+					'up_to_date'         => true,
+					'previously_deleted' => 0,
+					'empty'              => true,
 				];
 			}
 
-			$imported   = 0;
-			$failed     = 0;
-			$up_to_date = false;
-			$start_time = time();
+			$imported           = 0;
+			$failed             = 0;
+			$previously_deleted = 0;
+			$up_to_date         = false;
+			$start_time         = time();
 			$time_limit = (int) ini_get( 'max_execution_time' );
 			$batches    = array_chunk( $items, self::GUID_BATCH_SIZE );
 
@@ -796,6 +1049,11 @@ class RSS_Importer {
 						$imported++;
 					} elseif ( 'exists' === $result ) {
 						$up_to_date = true;
+					} elseif ( 'deleted' === $result ) {
+						// Counted, and deliberately not treated as up to date:
+						// a run that skipped everything because it had all been
+						// deleted here is not the same as a run with nothing new.
+						$previously_deleted++;
 					} else {
 						$failed++;
 					}
@@ -803,9 +1061,10 @@ class RSS_Importer {
 			}
 
 			return [
-				'imported'   => $imported,
-				'failed'     => $failed,
-				'up_to_date' => $up_to_date,
+				'imported'           => $imported,
+				'failed'             => $failed,
+				'up_to_date'         => $up_to_date,
+				'previously_deleted' => $previously_deleted,
 			];
 		} finally {
 			remove_filter( 'pre_http_request', [ __CLASS__, 'block_ssrf_request' ], 10 );
@@ -841,8 +1100,13 @@ class RSS_Importer {
 	/**
 	 * Fetch the set of already-imported GUIDs for a batch of RSS feed items.
 	 *
+	 * Counts an entry that was deleted for good as existing, so the item is not
+	 * imported again. See remember_deleted_entry().
+	 *
 	 * @param \SimplePie_Item[] $items Batch of RSS feed items to check.
-	 * @return array<string, true> Map of existing GUIDs.
+	 * @return array<string, string> Map of GUID to why it is not new: `post`
+	 *                               for an entry that is still here, `deleted`
+	 *                               for one deleted for good.
 	 */
 	private static function get_existing_guids( array $items ): array {
 		$guids = array_values(
@@ -874,7 +1138,39 @@ class RSS_Importer {
 		foreach ( $existing_posts as $post ) {
 			$guid = get_post_meta( $post->ID, '_rss_import_guid', true );
 			if ( $guid ) {
-				$existing_guids[ $guid ] = true;
+				$existing_guids[ $guid ] = 'post';
+			}
+		}
+
+		// The query above can only find entries that still exist, and a
+		// permanent deletion takes the GUID meta with the post. The record of
+		// deleted entries covers that gap, and it is read across every feed to
+		// match the query, which has no feed clause: the same item carried by
+		// two feeds is one item, so deleting it speaks for both.
+		//
+		// Identity is whatever the feed gives. SimplePie's own get_id() falls
+		// back to the permalink, the title, and finally a hash of the item's
+		// data, so an item with nothing to identify it is matched on its
+		// content. Two items collide only when they are byte-identical, which
+		// is already how deduplication treats them today.
+		$hashes  = array_map( 'md5', $guids );
+		$deleted = self::get_deleted_guids( $hashes );
+
+		if ( ! empty( $deleted ) ) {
+			foreach ( $guids as $guid ) {
+				// An entry that is still here keeps its own marker, so the run
+				// reports itself up to date. One GUID can carry both markers:
+				// the import lock is held per feed, so two feeds listing the
+				// same item can import at once and each miss the other's
+				// insert, and deleting one of the two entries records the GUID
+				// while the other entry stays.
+				if ( isset( $existing_guids[ $guid ] ) ) {
+					continue;
+				}
+
+				if ( isset( $deleted[ md5( $guid ) ] ) ) {
+					$existing_guids[ $guid ] = 'deleted';
+				}
 			}
 		}
 
@@ -884,17 +1180,19 @@ class RSS_Importer {
 	/**
 	 * Import a single RSS feed item as a WordPress post.
 	 *
-	 * @param \SimplePie_Item     $item           The RSS feed item to import.
-	 * @param string              $feed_url       The RSS feed URL this item came from.
-	 * @param int                 $author_id      WordPress user ID to assign as post author.
-	 * @param array<string, true> $existing_guids Pre-fetched map of already-imported GUIDs.
-	 * @return string 'imported', 'exists', or 'failed'.
+	 * @param \SimplePie_Item       $item           The RSS feed item to import.
+	 * @param string                $feed_url       The RSS feed URL this item came from.
+	 * @param int                   $author_id      WordPress user ID to assign as post author.
+	 * @param array<string, string> $existing_guids Pre-fetched map from get_existing_guids().
+	 * @return string 'imported', 'exists', 'deleted', or 'failed'.
 	 */
 	private static function import_item( $item, $feed_url, $author_id = 0, array $existing_guids = [] ) {
 		$guid = self::get_item_guid( $item );
 
 		if ( isset( $existing_guids[ $guid ] ) ) {
-			return 'exists';
+			// Told apart so that a run which brought nothing in because every
+			// item was deleted here does not report itself as up to date.
+			return 'deleted' === $existing_guids[ $guid ] ? 'deleted' : 'exists';
 		}
 
 		$title   = wp_strip_all_tags( $item->get_title() ?? '' );
