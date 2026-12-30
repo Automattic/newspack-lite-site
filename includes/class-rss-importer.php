@@ -906,15 +906,20 @@ class RSS_Importer {
 			$date = current_time( 'mysql' );
 		}
 
+		// WordPress removes a level of backslashes from the values it stores, so the
+		// title, content and GUID are slashed to keep them as they were filtered.
+		// URLs are not: esc_url_raw() leaves no backslashes to lose.
 		$post_id = wp_insert_post(
-			[
-				'post_title'   => $title,
-				'post_content' => wp_kses_post( $content ),
-				'post_date'    => $date,
-				'post_status'  => 'publish',
-				'post_type'    => Post_Type::POST_TYPE,
-				'post_author'  => $author_id,
-			],
+			wp_slash(
+				[
+					'post_title'   => $title,
+					'post_content' => wp_kses_post( $content ),
+					'post_date'    => $date,
+					'post_status'  => 'publish',
+					'post_type'    => Post_Type::POST_TYPE,
+					'post_author'  => $author_id,
+				]
+			),
 			true
 		);
 
@@ -922,7 +927,7 @@ class RSS_Importer {
 			return 'failed';
 		}
 
-		update_post_meta( $post_id, '_rss_import_guid', $guid );
+		update_post_meta( $post_id, '_rss_import_guid', wp_slash( $guid ) );
 
 		$source_url = $item->get_permalink();
 		if ( ! empty( $source_url ) ) {
@@ -1010,7 +1015,7 @@ class RSS_Importer {
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		require_once ABSPATH . 'wp-admin/includes/image.php';
 
-		$attachment_id = media_sideload_image( $image_url, $post_id, $title, 'id' );
+		$attachment_id = media_sideload_image( $image_url, $post_id, wp_slash( $title ), 'id' );
 
 		if ( ! is_wp_error( $attachment_id ) && $attachment_id ) {
 			set_post_thumbnail( $post_id, $attachment_id );
