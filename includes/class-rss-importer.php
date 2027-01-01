@@ -741,6 +741,7 @@ class RSS_Importer {
 
 		add_filter( 'pre_http_request', [ __CLASS__, 'block_ssrf_request' ], 10, 3 );
 		add_filter( 'http_request_args', [ __CLASS__, 'cap_import_request_args' ], 10, 2 ); // phpcs:ignore WordPressVIPMinimum.Hooks.RestrictedHooks.http_request_args -- not modifying timeout.
+		add_filter( 'pre_kses', [ __CLASS__, 'unwrap_noscript' ] );
 
 		try {
 			include_once ABSPATH . WPINC . '/feed.php';
@@ -810,6 +811,7 @@ class RSS_Importer {
 		} finally {
 			remove_filter( 'pre_http_request', [ __CLASS__, 'block_ssrf_request' ], 10 );
 			remove_filter( 'http_request_args', [ __CLASS__, 'cap_import_request_args' ], 10 );
+			remove_filter( 'pre_kses', [ __CLASS__, 'unwrap_noscript' ] );
 		}
 	}
 
@@ -1054,6 +1056,24 @@ class RSS_Importer {
 		$args['redirection']         = min( (int) $args['redirection'], 2 );
 		$args['limit_response_size'] = 3 * 1024 * 1024; // 3MB.
 		return $args;
+	}
+
+	/**
+	 * Remove noscript tags, and keep what is inside them.
+	 *
+	 * From WordPress 7.2, kses drops everything after an opening noscript tag,
+	 * which lazy loaders write after each image. The importer stores what is
+	 * left and skips the item from then on, so the loss would be permanent.
+	 *
+	 * Hooked to pre_kses for the duration of each import, and not called from
+	 * import_item(), because WordPress has already run kses on an item's content
+	 * by the time SimplePie returns it.
+	 *
+	 * @param string $content Content about to go through kses.
+	 * @return string
+	 */
+	public static function unwrap_noscript( $content ) {
+		return preg_replace( '/<\/?noscript\b[^>]*>/i', '', (string) $content ) ?? $content;
 	}
 
 	/**
