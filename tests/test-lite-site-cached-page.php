@@ -33,6 +33,9 @@ class Test_Lite_Site_Cached_Page extends Lite_Site_TestCase {
 	 */
 	public function set_up() {
 		parent::set_up();
+		// Registered before the permalink flush, so `go_to()` routes a lite
+		// address the way a request does instead of a hand-paired state.
+		self::register_lite_rewrite_rules();
 		$this->set_permalink_structure( '/%postname%/' );
 
 		// phpcs:ignore WordPress.Security.NonceVerification, WordPressVIPMinimum.Variables.RestrictedVariables.cache_constraints___COOKIE -- Saved to restore after the test.
@@ -389,5 +392,151 @@ class Test_Lite_Site_Cached_Page extends Lite_Site_TestCase {
 			'capitals and a port'      => [ 'http://Lite-Site.example.test:8080', 'http://lite-site.example.test:8080/lite/a-story' ],
 			'default port spelled out' => [ 'https://lite-site.example.test:443', 'https://lite-site.example.test/lite/a-story' ],
 		];
+	}
+
+	/**
+	 * A page stored before a restriction appeared is not served after it.
+	 * Nothing clears that page when a restriction starts applying, so
+	 * refusing it on the way out is what keeps it from being served.
+	 */
+	public function test_a_stored_page_is_refused_once_the_post_carries_a_restriction() {
+		$this->go_to( '/lite/a-story' );
+		set_transient( $this->cache_key, 'STORED BEFORE THE RESTRICTION', 15 * MINUTE_IN_SECONDS );
+
+		$this->assertSame(
+			'STORED BEFORE THE RESTRICTION',
+			$this->invoke_private( '\Newspack_Lite_Site\Lite_Site', 'stored_page_to_serve', [ $this->cache_key ] ),
+			'A stored page is served while nothing restricts the post.'
+		);
+
+		add_filter( 'newspack_post_has_restrictions', '__return_true' );
+
+		$this->assertNull(
+			$this->invoke_private( '\Newspack_Lite_Site\Lite_Site', 'stored_page_to_serve', [ $this->cache_key ] ),
+			'The same stored page is refused once the post carries a restriction, which is told apart from there being none.'
+		);
+		$this->assertNotFalse( get_transient( $this->cache_key ), 'The refusal is on the way out: the stored page is still there.' );
+	}
+
+	/**
+	 * A stored copy is not served for a restricted post, even when the request
+	 * overrides `lite_path` from the query string. That var is public, so it
+	 * can name a different post than the one the cache key is built from, and
+	 * the decision has to follow the key.
+	 */
+	public function test_a_query_string_cannot_win_a_cached_page_for_a_restricted_post() {
+		set_transient( $this->cache_key, 'STORED BEFORE THE RESTRICTION', 15 * MINUTE_IN_SECONDS );
+
+		add_filter( 'newspack_post_has_restrictions', '__return_true' );
+
+		// Routed for real, so WordPress fills the routed path and `lite_path`
+		// from one input and the query string cannot be paired by hand.
+		$this->go_to( '/lite/a-story?lite_path=no-such-story' );
+
+		$this->assertFalse(
+			$this->invoke_private( '\Newspack_Lite_Site\Lite_Site', 'cached_page_may_be_served' ),
+			'A stored page is not served when the routed path belongs to a restricted post.'
+		);
+	}
+
+	/**
+	 * A routed path the post cannot be named from refuses a stored page.
+	 *
+	 * A rewrite rule matches the decoded path while `$wp->request` keeps the
+	 * path as received, so a percent-encoded base routes a lite article whose
+	 * routed path does not carry the base. The cache key is still built from
+	 * that path, so reading "no post" as "nothing to restrict" would serve a
+	 * page stored before the restriction appeared.
+	 */
+	public function test_a_routed_path_without_the_lite_base_refuses_a_stored_page() {
+		add_filter( 'newspack_post_has_restrictions', '__return_true' );
+
+		$this->go_to( '/%6Cite/a-story' );
+
+		$this->assertSame( 'a-story', get_query_var( 'lite_path' ), 'The encoded address still routes the article.' );
+		$this->assertFalse(
+			$this->invoke_private( '\Newspack_Lite_Site\Lite_Site', 'cached_page_may_be_served' ),
+			'A routed path that does not carry the base cannot name its post, so a stored page is refused.'
+		);
+		$this->assertFalse(
+			$this->invoke_private( '\Newspack_Lite_Site\Lite_Site', 'can_fill_page_cache' ),
+			'The same request does not fill the cache either.'
+		);
+	}
+
+	/**
+	 * An ordinary miss is told apart from a refusal.
+	 *
+	 * Answering null for a miss as well would leave the suite green while
+	 * every freshly rendered article got no-store headers, which is the
+	 * opposite of what a Lite Site under load wants.
+	 */
+	public function test_an_ordinary_miss_is_not_a_refusal() {
+		$this->go_to( '/lite/a-story' );
+		delete_transient( $this->cache_key );
+
+		$this->assertFalse(
+			$this->invoke_private( '\Newspack_Lite_Site\Lite_Site', 'stored_page_to_serve', [ $this->cache_key ] ),
+			'No stored page is false, not a refusal.'
+		);
+	}
+
+	/**
+	 * The query vars route a lite article at the site root, where there is no
+	 * routed path to name the post from, so a stored page is refused there
+	 * too. `resolve_post()` is no guard here: it asks whether this reader is
+	 * restricted, while what keeps a page out of the caches is whether the
+	 * post carries a restriction for anyone.
+	 */
+	public function test_the_query_var_route_at_the_root_refuses_a_stored_page() {
+		add_filter( 'newspack_post_has_restrictions', '__return_true' );
+
+		$this->go_to( '/?is_lite=single&lite_path=a-story' );
+
+		$this->assertSame( '', (string) $GLOBALS['wp']->request, 'The root address routes with no path.' );
+		$this->assertSame( '', Lite_Site::get_request_page_cache_key(), 'It has no cache key either.' );
+		$this->assertNull(
+			$this->invoke_private( '\Newspack_Lite_Site\Lite_Site', 'stored_page_to_serve', [ '' ] ),
+			'The request is refused rather than treated as a miss, so the caches are told not to keep it.'
+		);
+	}
+
+	/**
+	 * The base has to be where the routed path starts, not merely somewhere in
+	 * it, or an address that carries it deeper would name a post it is not for.
+	 * Reachable rather than theoretical: `is_lite` can come from the query
+	 * string, so this address routes a lite article and `null` is what refuses
+	 * it.
+	 */
+	public function test_the_lite_base_has_to_start_the_routed_path() {
+		add_filter( 'newspack_post_has_restrictions', '__return_true' );
+
+		$this->go_to( '/not-lite/lite/a-story' );
+
+		$this->assertFalse(
+			$this->invoke_private( '\Newspack_Lite_Site\Lite_Site', 'cached_page_may_be_served' ),
+			'A path carrying the base deeper in does not name a post.'
+		);
+	}
+
+	/**
+	 * A post carrying a restriction for anyone is rendered fresh every time.
+	 * The key is the address alone, so a stored copy would outlive the
+	 * restriction being applied or lifted.
+	 */
+	public function test_a_post_carrying_restrictions_is_never_cached() {
+		$this->go_to( '/lite/a-story' );
+
+		$output = Lite_Site::cache_single_page( $this->cache_key );
+		$this->assertNotFalse( get_transient( $this->cache_key ), 'A post with no restriction is stored.' );
+		$this->assertStringContainsString( 'Story copy.', $output, 'The page renders.' );
+
+		delete_transient( $this->cache_key );
+		add_filter( 'newspack_post_has_restrictions', '__return_true' );
+
+		$output = Lite_Site::cache_single_page( $this->cache_key );
+
+		$this->assertStringContainsString( 'Story copy.', $output, 'The page still renders for the reader asking for it.' );
+		$this->assertFalse( get_transient( $this->cache_key ), 'Nothing is stored for a post that carries a restriction.' );
 	}
 }

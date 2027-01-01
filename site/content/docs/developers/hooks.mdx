@@ -5,7 +5,7 @@ description: Filters and actions that change what Lite Site pages keep, which co
 
 Hooks are the standard WordPress way to add to a plugin without editing it. A filter hands code a value, such as the list of post types, and uses whatever comes back. An action runs code at a point in a page, such as after the footer.
 
-Put hook callbacks in a small plugin or in the theme's `functions.php`. Every hook name below is exact and starts with `newspack_lite_site_`.
+Put hook callbacks in a small plugin or in the theme's `functions.php`. Every hook name below is exact. Lite Site's own hooks start with `newspack_lite_site_`. The two under [Access](#access) belong to the Newspack plugin and are the exception.
 
 ## Content
 
@@ -73,6 +73,44 @@ add_filter( 'newspack_lite_site_supported_post_types', function ( $types ) {
 ```
 
 Adding a type gives its posts an article page only. The Lite Site homepage queries posts and RSS entries (`post` and `nls_rss_entry`) and ignores this filter, so an added type, pages included, is reachable by its link but never listed there. A type also needs a public address that WordPress can match to a post. The category and tag filters in Settings apply to an added type only if it uses those taxonomies.
+
+## Access
+
+These two filters belong to the Newspack plugin, which is why their names do not carry Lite Site's prefix. Lite Site asks them both, so a paywall that answers them is applied to Lite Site pages as well. Where nothing answers them, no post is restricted and every published post is treated as open.
+
+### `newspack_is_post_restricted`
+
+Asked for the reader a page is built for. When it answers `true`, the post is left out of the listing and its Lite Site address shows "Page not found." in place of the article.
+
+An article page is built as a signed-out reader whoever asked for it, because that page can be stored and served to everyone, so a callback that varies by the signed-in reader does not change it. The listing is built for the reader at hand, so there the same callback does change what is listed. Cookies are not reset either way, so a callback that reads one still varies from request to request.
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `$restricted` | `bool` | Whether the reader is kept from the post. Return `true` to keep it off the Lite Site. |
+| `$post_id` | `int` | The post being checked. |
+
+```php
+add_filter( 'newspack_is_post_restricted', function ( $restricted, $post_id ) {
+	return $restricted || 'premium' === get_post_meta( $post_id, 'tier', true );
+}, 10, 2 );
+```
+
+### `newspack_post_has_restrictions`
+
+Asked about the post itself, not about a reader. When it answers `true`, the built page is never stored: Lite Site builds it again on every request, and asks a page cache in front of the site not to keep it either.
+
+Answer this one as well as `newspack_is_post_restricted` for anything you gate. A stored page is keyed by its address alone, and a restriction can start or stop applying without the post being saved, which is what otherwise clears a stored page.
+
+| Argument | Type | Description |
+| --- | --- | --- |
+| `$has_restrictions` | `bool` | Whether the post carries a restriction for anyone. Return `true` to keep its page out of the cache. |
+| `$post_id` | `int` | The post being checked. |
+
+```php
+add_filter( 'newspack_post_has_restrictions', function ( $has_restrictions, $post_id ) {
+	return $has_restrictions || '' !== get_post_meta( $post_id, 'tier', true );
+}, 10, 2 );
+```
 
 ## Styles
 
